@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * MybatisPlus配置类
+ * 用于配置MybatisPlus的拦截器和分页插件
  * MybatisPlusConfig
  */
 @Configuration
