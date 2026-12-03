@@ -104,7 +104,7 @@
 - Produces:
   - 实体字段与设计文档 §8 一致；Mapper 继承 `BaseMapper<T>`。
   - `create_time` / `update_time` 自动填充。
-  - 开发环境预置管理员：用户名 `admin`，密码 `admin123`（BCrypt 哈希写入 SQL；生产必须修改）。
+  - 开发环境预置管理员：用户名 `admin`，密码见本地记录（不写入仓库；生产必须修改）。
 
 - [ ] **Step 1: 写建表脚本**
   - 把设计文档 §8 的五张表、索引、唯一约束写进 `01-schema.sql`。

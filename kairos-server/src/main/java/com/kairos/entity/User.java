@@ -23,6 +23,7 @@ import lombok.Data;
 @Data
 @TableName("t_user")
 public class User implements Serializable {
+    
     private static final long serialVersionUID = 1L;
 
     @TableId(type = IdType.AUTO)

@@ -1,0 +1,41 @@
+package com.kairos.controller;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.kairos.common.Result;
+import com.kairos.dto.RegisterRequest;
+import com.kairos.service.AuthService;
+
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+
+@RestController 
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    @Resource 
+    private AuthService authService;
+    
+    /**
+     * <p>
+     *      用户注册接口
+     * </p>
+     * 
+     * @param request 注册请求对象，包含用户名、密码、昵称、手机号等信息
+     * @return Result<Long> 返回新注册用户的ID
+     */
+    @PostMapping("/register")
+    public Result<Long> register(@Valid @RequestBody RegisterRequest request) {
+        /**
+         * 这里不需要判空
+         * 因为 @Valid 注解会自动进行参数校验
+         * 如果参数不合法，会抛出 MethodArgumentNotValidException 异常，返回 400 错误码
+         */
+        return Result.ok(authService.register(request));
+    }
+}
