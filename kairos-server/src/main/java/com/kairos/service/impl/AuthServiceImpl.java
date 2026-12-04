@@ -1,6 +1,10 @@
 package com.kairos.service.impl;
 
+import java.time.Duration;
+import java.time.Instant;
+
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,11 +12,15 @@ import org.springframework.util.StringUtils;
 
 import com.kairos.common.BusinessException;
 import com.kairos.common.ResultCode;
+import com.kairos.dto.LoginRequest;
+import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
 import com.kairos.entity.User;
 import com.kairos.mapper.UserMapper;
 import com.kairos.service.AuthService;
+import com.kairos.util.JwtUtil;
 
+import io.jsonwebtoken.Claims;
 import jakarta.annotation.Resource;
 
 @Service 
@@ -22,6 +30,11 @@ public class AuthServiceImpl implements AuthService {
     private UserMapper userMapper;
     @Resource 
     private PasswordEncoder passwordEncoder;
+    @Resource 
+    private JwtUtil jwtUtil;
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
 
     @Transactional
     @Override 
@@ -36,13 +49,13 @@ public class AuthServiceImpl implements AuthService {
                 ? request.getPhone()
                 : null;
 
-        //1. 用户名查重，存在则抛 BusinessException(USERNAME_EXISTS) 异常
+        // 1. 用户名查重，存在则抛 BusinessException(USERNAME_EXISTS) 异常
         User existingUser = userMapper.selectUserByUsername(username);
         if (existingUser != null) {
             throw new BusinessException(ResultCode.USERNAME_EXISTS);
         }
 
-        //2. 构造User实体：密码 BCrypt 加密，role=0，status=1
+        // 2. 构造User实体：密码 BCrypt 加密，role=0，status=1
         User newUser = new User();
         newUser.setUsername(username);
         newUser.setPassword(passwordEncoder.encode(password));
@@ -51,7 +64,7 @@ public class AuthServiceImpl implements AuthService {
         newUser.setRole(0);
         newUser.setStatus(1);
 
-        //3. 插入数据库
+        // 3. 插入数据库
         try {
             userMapper.insert(newUser);
         } catch (DuplicateKeyException e) {
@@ -63,8 +76,41 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ResultCode.USERNAME_EXISTS);
         }
 
-        //4. 返回新注册用户的ID
+        // 4. 返回新注册用户的ID
         return newUser.getId();
     }
-    
+
+    @Override
+    public LoginResponse login(LoginRequest request) {
+        String username = request.getUsername();
+        String password = request.getPassword();
+
+        // 1. 查看用户是否存在，不存在则抛 BusinessException(LOGIN_FAILED) 异常
+        User existingUser = userMapper.selectUserByUsername(username);
+        if(existingUser == null) {
+            throw new BusinessException(ResultCode.LOGIN_FAILED);
+        }
+
+        // 2. 比较密码是否正确，密码错误则抛 BusinessException(LOGIN_FAILED) 异常
+        if(!passwordEncoder.matches(password, existingUser.getPassword())){
+            throw new BusinessException(ResultCode.LOGIN_FAILED);
+        }
+
+        // 3. 查看 status，0 禁用，1 正常
+        if(existingUser.getStatus() == 0){
+            throw new BusinessException(ResultCode.LOGIN_FAILED);
+        }
+
+        // 4. 签发 token
+        String token = jwtUtil.generateToken(existingUser.getId(), existingUser.getRole());
+
+        // 5. 解析 token，将 jti 存入 Redis
+        Claims claims = jwtUtil.parse(token);
+        String key = "auth:token:" + existingUser.getId();
+        Duration ttl = Duration.between(Instant.now(), claims.getExpiration().toInstant());
+        stringRedisTemplate.opsForValue().set(key, jwtUtil.getJti(claims), ttl);
+
+        // 6. 返回响应
+        return LoginResponse.from(existingUser, token);    
+    }
 }

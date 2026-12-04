@@ -4,6 +4,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.kairos.common.Result;
+import com.kairos.dto.LoginRequest;
+import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
 import com.kairos.service.AuthService;
 
@@ -37,5 +39,18 @@ public class AuthController {
          * 如果参数不合法，会抛出 MethodArgumentNotValidException 异常，返回 400 错误码
          */
         return Result.ok(authService.register(request));
+    }
+
+    /**
+     * <p>
+     *      用户登陆接口
+     * </p>
+     * 
+     * @param request 登陆请求对象，包含用户名、密码
+     * @return Result<LoginResponse> 返回用户登陆的响应体
+     */
+    @PostMapping("login")
+    public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) { 
+        return Result.ok(authService.login(request));
     }
 }
