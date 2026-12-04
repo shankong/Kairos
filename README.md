@@ -1,37 +1,34 @@
-# Kairos
+# Kairos（刻时）· 限时抢购平台
 
-#### 介绍
-Kairos（刻时）· Spring Boot 3 + Vue 3 限时抢购平台，开发中：Redis Lua 防超卖、RabbitMQ 异步下单、支付宝沙箱支付。
+> 恰逢其时。
 
-#### 软件架构
-软件架构说明
+Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决的不是“再写一个商城”，而是高并发场景下几个绕不开的问题：库存超卖、重复下单、峰值流量、支付回调幂等，以及 Redis 与数据库之间的一致性。
 
+项目正在开发中，当前进度见「开发状态」。
 
-#### 安装教程
+## 技术栈
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+- 后端：Spring Boot 3.5、MyBatis-Plus 3.5、MySQL 8、Redis 7、RabbitMQ、Redisson、JJWT、支付宝沙箱 SDK
+- 前端：Vue 3.5、TypeScript 6、Vite 8、Element-Plus、Pinia、Vue Router 5、Axios
+- 部署：Docker Compose、Nginx、阿里云 ECS
 
-#### 使用说明
+## 核心设计
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+- **防超卖**：Redis Lua 脚本把“查库存 → 扣库存 → 标记已购”放在一次原子执行里，数据库再用 `stock > 0` 的条件更新兜底。
+- **防重复下单**：Redis 已购集合做快速拦截，`(user_id, activity_id)` 唯一索引做最终兜底。
+- **异步下单**：秒杀请求成功后发 RabbitMQ，由消费者落单，避免同步写库把数据库打满。
+- **支付幂等**：支付宝回调验签、金额校验、订单状态条件更新、支付流水号唯一，重复通知不重复入账。
+- **超时关单**：延迟队列到点关闭未支付订单，并回补 Redis 与数据库库存。
 
-#### 参与贡献
+> 以上为设计目标，秒杀与支付链路仍在实现中。
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+## 开发状态
 
-
-#### 特技
-
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+- [x] 数据库设计与五张核心表
+- [x] 用户注册、BCrypt 密码加密、JWT 鉴权基础
+- [x] 注册接口集成测试
+- [ ] 登录、登出、`/api/auth/me`
+- [ ] 商品与活动管理、活动发布时的 Redis 预热
+- [ ] 秒杀核心链路（Lua 扣库存、RabbitMQ 异步下单）
+- [ ] 支付宝沙箱支付与超时关单
+- [ ] 前端页面与阿里云部署
