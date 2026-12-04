@@ -4,13 +4,17 @@
 
 Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决的不是“再写一个商城”，而是高并发场景下几个绕不开的问题：库存超卖、重复下单、峰值流量、支付回调幂等，以及 Redis 与数据库之间的一致性。
 
-项目正在开发中，当前进度见「开发状态」。
+名字取自希腊语 Kairos——恰当时机，与按部就班的 Chronos 相对。限时抢购卖的从来不是商品本身，而是在正确时刻出手的机会。
+
+> **项目状态：开发中。** 秒杀核心链路和支付尚未完成，当前进度见「开发状态」。
 
 ## 技术栈
 
-- 后端：Spring Boot 3.5、MyBatis-Plus 3.5、MySQL 8、Redis 7、RabbitMQ、Redisson、JJWT、支付宝沙箱 SDK
-- 前端：Vue 3.5、TypeScript 6、Vite 8、Element-Plus、Pinia、Vue Router 5、Axios
-- 部署：Docker Compose、Nginx、阿里云 ECS
+| 层 | 技术 |
+|----|------|
+| 后端 | Spring Boot 3.5.16、MyBatis-Plus 3.5.19、MySQL 8、Redis 7、RabbitMQ、JJWT、spring-security-crypto |
+| 前端 | Vue 3.5、TypeScript 6、Vite 8、Element-Plus、Pinia、Vue Router 5、Axios |
+| 部署 | Docker Compose、Nginx、阿里云 ECS（规划中） |
 
 ## 核心设计
 
@@ -20,7 +24,7 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决�
 - **支付幂等**：支付宝回调验签、金额校验、订单状态条件更新、支付流水号唯一，重复通知不重复入账。
 - **超时关单**：延迟队列到点关闭未支付订单，并回补 Redis 与数据库库存。
 
-> 以上为设计目标，秒杀与支付链路仍在实现中。
+> 以上是设计目标；秒杀与支付链路仍在实现中。
 
 ## 开发状态
 
@@ -32,3 +36,126 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决�
 - [ ] 秒杀核心链路（Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 支付宝沙箱支付与超时关单
 - [ ] 前端页面与阿里云部署
+
+## 目录结构
+
+```text
+kairos/
+├── kairos-server/          # Spring Boot 后端
+│   └── src/main/java/com/kairos/
+│       ├── common/         # 统一响应、错误码、全局异常
+│       ├── config/         # MyBatis-Plus、密码、Web、自动填充
+│       ├── context/        # UserContext（ThreadLocal）
+│       ├── controller/     # 接口
+│       ├── dto/            # 请求 / 响应对象
+│       ├── entity/         # 五张表的实体
+│       ├── interceptor/    # JWT / 管理员拦截器
+│       ├── mapper/         # MyBatis-Plus Mapper
+│       └── service/        # 业务逻辑
+├── kairos-web/             # Vue 3 + TypeScript 前端
+├── mysql/init/             # 数据库初始化脚本
+├── docs/                   # 设计文档与开发计划
+├── docker-compose.yml      # 本地 RabbitMQ
+├── .env.example            # 环境变量模板
+└── AGENT.md                # AI 协作规范
+```
+
+## 本地启动
+
+### 1. 环境要求
+
+- JDK 17+（本地使用 21，编译目标 17）
+- Maven 3.9+
+- Node.js 22.18+ 或 24.12+
+- MySQL 8
+- Redis 7
+- Docker（用于启动 RabbitMQ）
+
+### 2. 初始化数据库
+
+创建 `kairos_db`，然后执行 `mysql/init/01-schema.sql`：
+
+```sql
+CREATE DATABASE IF NOT EXISTS kairos_db
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_general_ci;
+```
+
+脚本会创建五张表、索引、种子管理员和一条示例商品。
+
+### 3. 配置环境变量
+
+复制 `.env.example` 为 `.env`，按本机情况填写：
+
+```properties
+MYSQL_USERNAME=root
+MYSQL_PASSWORD=你的 MySQL 密码
+MYSQL_DATABASE=kairos_db
+
+REDIS_PASSWORD=
+RABBITMQ_USERNAME=kairos
+RABBITMQ_PASSWORD=你的 RabbitMQ 密码
+
+JWT_SECRET=至少 32 位的随机字符串
+```
+
+`.env` 已被 `.gitignore` 忽略，不会进入仓库。
+
+### 4. 启动 RabbitMQ
+
+```powershell
+docker compose up -d
+```
+
+管理台：`http://localhost:15672`，账号密码来自 `.env`。
+
+### 5. 启动后端
+
+```powershell
+cd kairos-server
+mvn spring-boot:run
+```
+
+- 健康检查：`http://localhost:8080/api/health`
+- Swagger UI：`http://localhost:8080/swagger-ui.html`
+
+### 6. 启动前端
+
+```powershell
+cd kairos-web
+npm install
+npm run dev
+```
+
+前端页面仍在开发中，当前是脚手架页面；Vite 已把 `/api` 代理到 `http://localhost:8080`。
+
+### 开发默认管理员
+
+- 用户名：`admin`
+- 密码：`Kairos@Dev2026`（仅本地开发使用，部署前必须修改）
+
+生产环境请用 BCrypt 重新生成密码哈希，替换 `mysql/init/01-schema.sql` 中的值。
+
+## 接口进度
+
+| 方法 | 路径 | 状态 |
+|------|------|------|
+| POST | `/api/auth/register` | 已完成 |
+| GET | `/api/health` | 已完成 |
+| POST | `/api/auth/login` | 开发中 |
+| GET | `/api/auth/me` | 开发中 |
+| GET | `/api/seckill/activities` | 规划中 |
+| POST | `/api/seckill/{activityId}` | 规划中 |
+| POST | `/api/payment/notify` | 规划中 |
+
+## 设计文档
+
+- [系统设计](docs/superpowers/specs/2026-12-02-kairos-design.md)
+- [开发计划总览](docs/superpowers/plans/2026-12-02-kairos-plan-overview.md)
+- [AI 协作规范](AGENT.md)
+
+## 说明
+
+- 项目用于学习高并发与分布式基础，同时作为求职作品展示，功能仍在持续补齐。
+- 所有真实密码和密钥只放在本地 `.env` 或服务器环境变量中，仓库只保留 `.env.example`。
+- 秒杀与支付部分未完成前，README 中的“核心设计”是目标而不是现状。
