@@ -15,11 +15,10 @@ public final class UserContext {
     private UserContext() {
     }
 
-    public record LoginUser(Long userId, Integer role) {
-    }
+    public record LoginUser(Long userId, Integer role, String jti) {}
 
-    public static void set(Long userId, Integer role) {
-        HOLDER.set(new LoginUser(userId, role));
+    public static void set(Long userId, Integer role, String jti) {
+        HOLDER.set(new LoginUser(userId, role, jti));
     }
 
     public static LoginUser get() {

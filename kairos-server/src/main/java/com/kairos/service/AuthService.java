@@ -20,4 +20,12 @@ public interface AuthService {
      * @return LoginResponse 返回给前端的登陆返回体 
      */
     LoginResponse login(LoginRequest request);
+
+    /**
+     * 用户退出登陆
+     * 
+     * @param userId 用户 id
+     * @param jti JWT 有效时间
+     */
+    void logout(Long userId, String jti);
 }

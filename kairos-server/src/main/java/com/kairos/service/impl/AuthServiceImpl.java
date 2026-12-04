@@ -2,9 +2,11 @@ package com.kairos.service.impl;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,5 +114,19 @@ public class AuthServiceImpl implements AuthService {
 
         // 6. 返回响应
         return LoginResponse.from(existingUser, token);    
+    }
+
+
+    private static final DefaultRedisScript<Long> LOGOUT_SCRIPT =
+        new DefaultRedisScript<>("""
+                if redis.call('GET', KEYS[1]) == ARGV[1] then
+                    return redis.call('DEL', KEYS[1])
+                end
+                return 0
+                """, Long.class);
+    @Override
+    public void logout(Long userId, String jti) {
+        String key = "auth:token:" + userId;
+        stringRedisTemplate.execute(LOGOUT_SCRIPT, List.of(key), jti);
     }
 }

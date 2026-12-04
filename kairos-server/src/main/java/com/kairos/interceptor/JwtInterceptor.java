@@ -76,7 +76,7 @@ public class JwtInterceptor implements HandlerInterceptor {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }
 
-        UserContext.set(userId, jwtUtil.getRole(claims));
+        UserContext.set(userId, jwtUtil.getRole(claims), jwtUtil.getJti(claims));
         return true;
     }
 
