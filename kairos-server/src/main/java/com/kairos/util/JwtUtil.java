@@ -112,5 +112,9 @@ public class JwtUtil {
     public String getJti(Claims claims) {
         return claims.getId();
     }
+
+    public String getAuthKeys(Long userId){
+        return "auth:token:" + userId;
+    }
     
 }

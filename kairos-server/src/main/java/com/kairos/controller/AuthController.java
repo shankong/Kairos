@@ -3,7 +3,9 @@ package com.kairos.controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.kairos.common.BusinessException;
 import com.kairos.common.Result;
+import com.kairos.common.ResultCode;
 import com.kairos.context.UserContext;
 import com.kairos.dto.LoginRequest;
 import com.kairos.dto.LoginResponse;
@@ -63,6 +65,9 @@ public class AuthController {
     @PostMapping("/logout")
     public Result<Void> logout() {
         UserContext.LoginUser user = UserContext.get();
+        if(user == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
         authService.logout(user.userId(), user.jti());
         return Result.ok();
     }

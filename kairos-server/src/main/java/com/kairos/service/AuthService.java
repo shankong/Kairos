@@ -25,7 +25,7 @@ public interface AuthService {
      * 用户退出登陆
      * 
      * @param userId 用户 id
-     * @param jti JWT 有效时间
+     * @param jti JWT 的唯一编号
      */
     void logout(Long userId, String jti);
 }

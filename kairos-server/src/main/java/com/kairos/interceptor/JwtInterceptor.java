@@ -28,7 +28,6 @@ public class JwtInterceptor implements HandlerInterceptor {
     /**
      * Redis中存储认证信息的前缀
      */
-    private static final String AUTH_KEY_PREFIX = "auth:token:";
     private static final String BEARER_PREFIX = "Bearer ";
 
     /** 活动列表/详情允许匿名访问，但只放行 GET */
@@ -71,7 +70,7 @@ public class JwtInterceptor implements HandlerInterceptor {
         String jti = jwtUtil.getJti(claims);
 
         // Redis 白名单：登出后 key 被删或 jti 对不上，立即失效
-        String cachedJti = redisTemplate.opsForValue().get(AUTH_KEY_PREFIX + userId);
+        String cachedJti = redisTemplate.opsForValue().get(jwtUtil.getAuthKeys(userId));
         if (cachedJti == null || !cachedJti.equals(jti)) {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }

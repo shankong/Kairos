@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -28,7 +30,9 @@ import jakarta.annotation.Resource;
 @Service 
 public class AuthServiceImpl implements AuthService {
 
-    @Resource 
+    private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
+
+    @Resource
     private UserMapper userMapper;
     @Resource 
     private PasswordEncoder passwordEncoder;
@@ -36,7 +40,6 @@ public class AuthServiceImpl implements AuthService {
     private JwtUtil jwtUtil;
     @Resource
     private StringRedisTemplate stringRedisTemplate;
-
 
     @Transactional
     @Override 
@@ -108,7 +111,7 @@ public class AuthServiceImpl implements AuthService {
 
         // 5. 解析 token，将 jti 存入 Redis
         Claims claims = jwtUtil.parse(token);
-        String key = "auth:token:" + existingUser.getId();
+        String key = jwtUtil.getAuthKeys(existingUser.getId());
         Duration ttl = Duration.between(Instant.now(), claims.getExpiration().toInstant());
         stringRedisTemplate.opsForValue().set(key, jwtUtil.getJti(claims), ttl);
 
@@ -126,7 +129,8 @@ public class AuthServiceImpl implements AuthService {
                 """, Long.class);
     @Override
     public void logout(Long userId, String jti) {
-        String key = "auth:token:" + userId;
-        stringRedisTemplate.execute(LOGOUT_SCRIPT, List.of(key), jti);
+        String key = jwtUtil.getAuthKeys(userId);
+        Long deleted = stringRedisTemplate.execute(LOGOUT_SCRIPT, List.of(key), jti);
+        log.info("logout userId={}, whitelistDeleted={}", userId, deleted);
     }
 }
