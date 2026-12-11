@@ -113,6 +113,12 @@ public class JwtUtil {
         return claims.getId();
     }
 
+    /**
+     * 拼接用户在 Redis 白名单中的 key
+     *
+     * @param userId 用户 id
+     * @return String Redis key，形如 auth:token:{userId}
+     */
     public String getAuthKeys(Long userId){
         return "auth:token:" + userId;
     }

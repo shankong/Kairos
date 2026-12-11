@@ -20,6 +20,11 @@ import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 @Component 
 public class MetaObjectHandlerConfig implements MetaObjectHandler{
 
+    /**
+     * insert 时自动填充 createTime 和 updateTime
+     *
+     * @param metaObject 元对象
+     */
     @Override
     public void insertFill(MetaObject metaObject) {
         LocalDateTime now = LocalDateTime.now();
@@ -27,6 +32,11 @@ public class MetaObjectHandlerConfig implements MetaObjectHandler{
         this.strictInsertFill(metaObject, "updateTime", LocalDateTime.class, now);
     }
 
+    /**
+     * update 时自动填充 updateTime
+     *
+     * @param metaObject 元对象
+     */
     @Override
     public void updateFill(MetaObject metaObject) {
         LocalDateTime now = LocalDateTime.now();

@@ -7,6 +7,14 @@ import org.apache.ibatis.annotations.Select;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.kairos.entity.User;
 
+/**
+ * <p>
+ *      用户 Mapper
+ * </p>
+ *
+ * @author shankong
+ * @since 2026-12-03
+ */
 @Mapper
 public interface UserMapper extends BaseMapper<User> {
 

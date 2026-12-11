@@ -21,8 +21,14 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class AdminInterceptor implements HandlerInterceptor {
 
+    /** 管理员角色值，role = 1 表示管理员 */
     private static final int ADMIN_ROLE = 1;
 
+    /**
+     * 校验当前用户是否为管理员，非管理员抛 FORBIDDEN
+     *
+     * @return boolean 是否放行
+     */
     @Override
     public boolean preHandle(HttpServletRequest request,
                              HttpServletResponse response,

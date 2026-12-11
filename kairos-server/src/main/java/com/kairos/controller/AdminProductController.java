@@ -1,5 +1,61 @@
 package com.kairos.controller;
 
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.kairos.common.PageResult;
+import com.kairos.common.Result;
+import com.kairos.dto.PageQuery;
+import com.kairos.dto.ProductSaveRequest;
+import com.kairos.dto.ProductVO;
+import com.kairos.service.ProductService;
+
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+
+/**
+ * <p>
+ *      管理端商品接口
+ *      提供商品的增删改查，需要管理员权限
+ * </p>
+ *
+ * @author shankong
+ * @since 2026-12-09
+ */
+@RestController
+@RequestMapping("/api/admin")
 public class AdminProductController {
-    
+
+    @Resource
+    private ProductService productService;
+
+    /**
+     * 商品分页列表
+     *
+     * @param query   分页查询请求参数（page、size 从查询串绑定到 PageQuery）
+     * @param keyword 条件查询字符，可选
+     * @return 当前页数据，total 总条数，page 当前页码，size 每页条数
+     */
+    @GetMapping("/products")
+    public Result<PageResult<ProductVO>> page(PageQuery query, @RequestParam(required = false) String keyword) {
+        PageResult<ProductVO> result = productService.page(query, keyword);
+        return Result.ok(result);
+    }
+
+    /**
+     * 创建商品
+     *
+     * @param request 新增商品请求体（JSON）
+     * @return 新建商品的 id
+     */
+    @PostMapping("/products")
+    public Result<Long> create(@Valid @RequestBody ProductSaveRequest request) {
+        Long id = productService.create(request);
+        return Result.ok(id);
+    }
+
 }

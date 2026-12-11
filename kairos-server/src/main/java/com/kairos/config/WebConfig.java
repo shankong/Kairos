@@ -21,12 +21,23 @@ public class WebConfig implements WebMvcConfigurer {
     private final JwtInterceptor jwtInterceptor;
     private final AdminInterceptor adminInterceptor;
 
+    /**
+     * 构造 MVC 配置，注入两个拦截器
+     *
+     * @param jwtInterceptor   JWT 登录拦截器
+     * @param adminInterceptor 管理端权限拦截器
+     */
     public WebConfig(JwtInterceptor jwtInterceptor,
                      AdminInterceptor adminInterceptor) {
         this.jwtInterceptor = jwtInterceptor;
         this.adminInterceptor = adminInterceptor;
     }
 
+    /**
+     * 注册拦截器：JWT 拦截所有 /api/**（放行登录、注册、健康检查、支付回调），管理端拦截 /api/admin/**
+     *
+     * @param registry 拦截器注册表
+     */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtInterceptor)

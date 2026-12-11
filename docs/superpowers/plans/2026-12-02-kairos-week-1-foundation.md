@@ -19,7 +19,7 @@
 - 提交用 Conventional Commits；每周五 tag `week-1`。
 - 后端核心逻辑测试先行；前端手动验收。
 
-## Review Focus（本周）
+# Review Focus（本周）
 
 1. 未登录或普通用户访问管理端 → 返回 1002 / 1003，不能越权。
 2. 并发注册同一用户名 → 唯一索引兜底，只有一个成功。
@@ -60,26 +60,26 @@
   - `GET /api/health` → `Result<String>`，data 为 `"ok"`
   - 前端 Vite 代理 `/api` → `http://localhost:8080`
 
-- [ ] **Step 1: 初始化仓库与两个工程**
+- [x] **Step 1: 初始化仓库与两个工程**
   - `git init`，建立 `kairos-server`、`kairos-web` 两个目录。
   - 前端用 Vite 的 Vue 模板初始化，包管理用 npm；先删掉模板里的示例组件。
   - 后端手动创建 Maven 工程（IDE 的 Initializr 只列 4.x，不用它），使用 Spring Boot 3.5.16。
-- [ ] **Step 2: 起本地中间件**
+- [x] **Step 2: 起本地中间件**
   - 写 `docker-compose.yml`：MySQL 8、Redis 7（带密码）、RabbitMQ 3-management。
   - `docker compose up -d`，用 `docker compose ps` 确认三个服务正常运行。
   - `redis-cli -a <密码> ping` 返回 `PONG`；RabbitMQ 管理台 15672 能登录。
-- [ ] **Step 3: 写失败测试**
+- [x] **Step 3: 写失败测试**
   - `GET /api/health` 期望 HTTP 200、`code=0`、`data="ok"`。
-- [ ] **Step 4: 运行测试确认失败**
+- [x] **Step 4: 运行测试确认失败**
   - `mvn -Dtest=HealthControllerTest test`，预期 404 或编译失败。
-- [ ] **Step 5: 实现骨架**
+- [x] **Step 5: 实现骨架**
   - 统一响应、错误码、全局异常处理、health 接口。
   - 引入 springdoc OpenAPI（Swagger UI），开发环境可访问接口文档；生产环境关闭。
   - 再次运行测试至通过。
-- [ ] **Step 6: 前后端联调**
+- [x] **Step 6: 前后端联调**
   - 后端 `mvn spring-boot:run`，前端 `npm run dev`。
   - 浏览器通过 Vite 代理访问 `/api/health`，确认返回 ok。
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
   - `chore: bootstrap kairos-server and kairos-web`
 
 **验收：** 三个中间件正常；前后端都能启动；health 接口与代理正常。
@@ -106,21 +106,21 @@
   - `create_time` / `update_time` 自动填充。
   - 开发环境预置管理员：用户名 `admin`，密码见本地记录（不写入仓库；生产必须修改）。
 
-- [ ] **Step 1: 写建表脚本**
+- [x] **Step 1: 写建表脚本**
   - 把设计文档 §8 的五张表、索引、唯一约束写进 `01-schema.sql`。
   - 加一条 admin 种子数据（先写占位哈希，Step 5 再生成）和一条示例商品。
-- [ ] **Step 2: 重建数据库并检查**
+- [x] **Step 2: 重建数据库并检查**
   - `docker compose down -v && docker compose up -d`。
   - 进 MySQL 执行 `show tables`，确认五张表；`show index from t_seckill_order` 确认三个唯一索引。
-- [ ] **Step 3: 写失败测试**
+- [x] **Step 3: 写失败测试**
   - 用 `UserMapper` 插入用户，按用户名查询，断言昵称与角色一致；测试类加 `@SpringBootTest` 与 `@Transactional`。
-- [ ] **Step 4: 运行测试确认失败**
+- [x] **Step 4: 运行测试确认失败**
   - `mvn -Dtest=UserMapperTest test`，预期实体或 Mapper 缺失。
-- [ ] **Step 5: 实现映射并生成管理员密码**
+- [x] **Step 5: 实现映射并生成管理员密码**
   - 实体注解、`MetaObjectHandler`、五个 Mapper。
   - 用 `BCryptPasswordEncoder` 生成 `admin123` 的哈希，替换 SQL 中的占位值。
   - 运行测试至通过。
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
   - `feat: add schema and MyBatis-Plus entities`
 
 **验收：** 五张表与索引存在；Mapper 增查可用；时间字段自动填充；admin 可登录（Task 1.3 验证）。
@@ -150,7 +150,7 @@
 - 放行路径：`/api/auth/**`、`/api/payment/notify`、`/api/payment/return`、`GET /api/seckill/activities/**`；其余需登录；`/api/admin/**` 需 role=1
 - 错误码：用户名已存在 1004、用户名或密码错误 1005、未登录 1002、无权限 1003
 
-- [ ] **Step 1: 写失败测试（MockMvc）**
+- [x] **Step 1: 写失败测试（MockMvc）**
   - 注册成功 code=0。
   - 重复用户名 code=1004。
   - 并发注册：2 个线程同时注册同一用户名，恰好一个成功、另一个 1004。
@@ -158,16 +158,16 @@
   - 登录成功 token 非空。
   - 带 token 访问 `/api/auth/me` 返回用户名。
   - 登出后 `/api/auth/me` 返回 1002。
-- [ ] **Step 2: 运行测试确认失败**
-- [ ] **Step 3: 实现认证**
+- [x] **Step 2: 运行测试确认失败**
+- [x] **Step 3: 实现认证**
   - BCrypt 编码、JWT 生成/解析、Redis 白名单、拦截器、四个接口。
   - DTO 使用 Jakarta Validation 做非空、长度、格式校验。
   - `UserContext` 用 ThreadLocal 保存 userId 与 role，请求结束清理。
   - 运行测试至通过。
-- [ ] **Step 4: 手动验证**
+- [x] **Step 4: 手动验证**
   - 重启后端后旧 token 仍有效（Redis 未清）；登出后立即失效。
   - 用 admin 账号登录，确认 role=1。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   - `feat: add JWT authentication`
 
 **验收：** 注册/登录/登出/me 全通；token 2 小时过期；未登录访问受保护接口返回 1002。

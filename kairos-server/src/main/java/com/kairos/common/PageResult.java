@@ -24,6 +24,15 @@ public class PageResult<T> {
     private long page;
     private long size;
 
+    /**
+     * 构造分页结果，list 为 null 时归一化为空列表
+     *
+     * @param list  当前页数据
+     * @param total 总条数
+     * @param page  当前页码
+     * @param size  每页条数
+     * @return PageResult<T> 分页结果
+     */
     public static <T> PageResult<T> of(List<T> list, long total, long page, long size) {
         return PageResult.<T>builder()
                 .list(list == null ? List.of() : list)
