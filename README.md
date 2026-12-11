@@ -30,9 +30,12 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决�
 
 - [x] 数据库设计与五张核心表
 - [x] 用户注册、BCrypt 密码加密、JWT 鉴权基础
-- [x] 注册接口集成测试
-- [ ] 登录、登出、`/api/auth/me`
-- [ ] 商品与活动管理、活动发布时的 Redis 预热
+- [x] 登录、登出、Redis 白名单与集成测试
+- [ ] `/api/auth/me`
+- [x] 分页参数与分页响应（PageQuery / PageResult）
+- [x] 商品模块 Service：分页关键字查询、新增、编辑、删除
+- [ ] 商品管理 Controller 与管理端页面
+- [ ] 活动管理与活动发布时的 Redis 预热
 - [ ] 秒杀核心链路（Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 支付宝沙箱支付与超时关单
 - [ ] 前端页面与阿里云部署
@@ -141,9 +144,11 @@ npm run dev
 | 方法 | 路径 | 状态 |
 |------|------|------|
 | POST | `/api/auth/register` | 已完成 |
+| POST | `/api/auth/login` | 已完成 |
+| POST | `/api/auth/logout` | 已完成 |
 | GET | `/api/health` | 已完成 |
-| POST | `/api/auth/login` | 开发中 |
-| GET | `/api/auth/me` | 开发中 |
+| GET | `/api/auth/me` | 规划中 |
+| GET/POST/PUT/DELETE | `/api/admin/products` | 开发中（Service 已完成） |
 | GET | `/api/seckill/activities` | 规划中 |
 | POST | `/api/seckill/{activityId}` | 规划中 |
 | POST | `/api/payment/notify` | 规划中 |
