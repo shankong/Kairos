@@ -2,6 +2,8 @@ package com.kairos.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -14,7 +16,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.kairos.common.BusinessException;
 import com.kairos.common.PageResult;
+import com.kairos.common.ResultCode;
 import com.kairos.dto.PageQuery;
 import com.kairos.dto.ProductSaveRequest;
 import com.kairos.dto.ProductVO;
@@ -210,5 +214,54 @@ class ProductServiceTest {
         assertEquals("年度旗舰", saved.getSubtitle());
         assertEquals(0, saved.getStatus());
         assertEquals(0, saved.getOriginalPrice().compareTo(new BigDecimal("6999.00")));
+    }
+
+    @Test
+    void updateModifiesExistingProduct() {
+        clearProducts();
+        Product p = createProduct("旧名字", "旧副标题");
+
+        ProductSaveRequest req = new ProductSaveRequest();
+        req.setName("新名字");
+        req.setSubtitle("新副标题");
+        req.setOriginalPrice(new BigDecimal("199.00"));
+        req.setStatus(0);
+        productService.update(p.getId(), req);
+
+        Product saved = productMapper.selectById(p.getId());
+        assertEquals("新名字", saved.getName());
+        assertEquals("新副标题", saved.getSubtitle());
+        assertEquals(0, saved.getStatus());
+        assertEquals(0, saved.getOriginalPrice().compareTo(new BigDecimal("199.00")));
+    }
+
+    @Test
+    void updateNonexistentProductThrowsNotFound() {
+        clearProducts();
+        ProductSaveRequest req = new ProductSaveRequest();
+        req.setName("随便");
+        req.setOriginalPrice(new BigDecimal("1.00"));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> productService.update(999999L, req));
+        assertEquals(ResultCode.PRODUCT_NOT_FOUND, ex.getResultCode());
+    }
+
+    @Test
+    void deleteRemovesExistingProduct() {
+        clearProducts();
+        Product p = createProduct("待删除", "副标题");
+
+        productService.delete(p.getId());
+
+        assertNull(productMapper.selectById(p.getId()));
+    }
+
+    @Test
+    void deleteNonexistentProductThrowsNotFound() {
+        clearProducts();
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> productService.delete(999999L));
+        assertEquals(ResultCode.PRODUCT_NOT_FOUND, ex.getResultCode());
     }
 }

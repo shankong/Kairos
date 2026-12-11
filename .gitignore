@@ -26,3 +26,6 @@ Thumbs.db
 
 # MemSearch local memory
 .memsearch/
+
+# DSH sandbox ACL repair artifacts
+.dsh-acl-recovery/

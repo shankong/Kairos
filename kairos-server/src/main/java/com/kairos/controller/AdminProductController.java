@@ -1,7 +1,13 @@
 package com.kairos.controller;
 
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,8 +20,6 @@ import com.kairos.dto.ProductSaveRequest;
 import com.kairos.dto.ProductVO;
 import com.kairos.service.ProductService;
 
-import jakarta.annotation.Resource;
-import jakarta.validation.Valid;
 
 /**
  * <p>
@@ -58,4 +62,28 @@ public class AdminProductController {
         return Result.ok(id);
     }
 
+    /**
+     * 更改商品
+     * 
+     * @param id 要更改商品的 id
+     * @param request 更改的内容请求体
+     * @return 统一的 Result
+     */
+    @PutMapping("/products/{id}")
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody ProductSaveRequest request) {
+        productService.update(id, request);
+        return Result.ok();
+    }
+
+    /**
+     * 删除商品
+     *
+     * @param id 要删除商品的 id
+     * @return 统一的 Result
+     */
+    @DeleteMapping("/products/{id}")
+    public Result<Void> delete(@PathVariable Long id){
+        productService.delete(id);
+        return Result.ok();
+    }
 }

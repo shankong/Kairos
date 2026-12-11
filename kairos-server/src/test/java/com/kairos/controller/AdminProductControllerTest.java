@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -120,5 +122,27 @@ class AdminProductControllerTest {
                         .content("{\"name\":\"苹果手机\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1001));
+    }
+
+    @Test
+    void updateBindsPathIdAndBody() throws Exception {
+        mockMvc.perform(put("/api/admin/products/{id}", 7L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"新名字\",\"originalPrice\":199.00}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        ArgumentCaptor<ProductSaveRequest> captor = ArgumentCaptor.forClass(ProductSaveRequest.class);
+        verify(productService).update(eq(7L), captor.capture());
+        assertEquals("新名字", captor.getValue().getName());
+    }
+
+    @Test
+    void deleteBindsPathId() throws Exception {
+        mockMvc.perform(delete("/api/admin/products/{id}", 7L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        verify(productService).delete(7L);
     }
 }

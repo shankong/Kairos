@@ -94,7 +94,14 @@ public class ProductServiceImpl implements ProductService {
         }
         Product product = toEntity(request);
         product.setId(id);
-        productMapper.updateById(product);
+        try {
+            productMapper.updateById(product);
+        } catch (Exception e) {
+            // 记录失败原因（含完整堆栈），对外统一抛系统异常，不向用户暴露内部细节
+            log.error("更改商品失败，name={}, subtitle={}", product.getName(), product.getSubtitle(), e);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        }
+        log.info("更改商品成功，id={}, name={}", product.getId(), product.getName());
     }
 
     /**
@@ -104,10 +111,19 @@ public class ProductServiceImpl implements ProductService {
      */
     @Override
     public void delete(Long id) {
-        if (productMapper.selectById(id) == null) {
+        Product product = productMapper.selectById(id);
+        if (product == null) {
             throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
         }
-        productMapper.deleteById(id);
+        try {
+            productMapper.deleteById(id);
+        } catch (Exception e) {
+            // 记录失败原因（含完整堆栈），对外统一抛系统异常，不向用户暴露内部细节
+            log.error("删除商品失败，name={}, subtitle={}", product.getName(), product.getSubtitle(), e);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        }
+        log.info("删除商品成功，id={}, name={}", product.getId(), product.getName());
+        
     }
 
     /**
