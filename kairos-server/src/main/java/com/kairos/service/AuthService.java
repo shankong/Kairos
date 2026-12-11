@@ -4,6 +4,14 @@ import com.kairos.dto.LoginRequest;
 import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
 
+/**
+ * <p>
+ *      用户管理服务
+ * </p>
+ * 
+ * @author shankong
+ * @since 2026-12-03
+ */
 public interface AuthService {
     /**
      * 注册新用户。

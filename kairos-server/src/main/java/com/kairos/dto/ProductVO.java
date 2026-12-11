@@ -1,5 +1,50 @@
 package com.kairos.dto;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+import com.kairos.entity.Product;
+
+import lombok.Builder;
+import lombok.Data;
+
+/**
+ * <p>
+ *      商品响应 VO
+ *      用于管理端商品列表 / 详情展示
+ * </p>
+ *
+ * @author shankong
+ * @since 2026-12-09
+ */
+@Data
+@Builder
 public class ProductVO {
-    
+
+    private Long id;
+    private String name;
+    private String subtitle;
+    private String imageUrl;
+    private String description;
+    private BigDecimal originalPrice;
+    private Integer status;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
+
+    public static ProductVO from(Product product) {
+        if (product == null) {
+            return null;
+        }
+        return ProductVO.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .subtitle(product.getSubtitle())
+                .imageUrl(product.getImageUrl())
+                .description(product.getDescription())
+                .originalPrice(product.getOriginalPrice())
+                .status(product.getStatus())
+                .createTime(product.getCreateTime())
+                .updateTime(product.getUpdateTime())
+                .build();
+    }
 }
