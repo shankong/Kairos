@@ -3,7 +3,8 @@ server:
 
 spring:
   config:
-    import: optional:file:../.env[.properties]
+    # 同时兼容从 kairos-server 和仓库根目录启动（IDE 默认工作目录可能是根目录）
+    import: optional:file:./.env[.properties],optional:file:../.env[.properties]
   application:
     name: kairos-server
   profiles:
