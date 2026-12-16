@@ -19,6 +19,7 @@ import com.kairos.common.ResultCode;
 import com.kairos.dto.LoginRequest;
 import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
+import com.kairos.dto.UserVO;
 import com.kairos.entity.User;
 import com.kairos.mapper.UserMapper;
 import com.kairos.service.AuthService;
@@ -132,5 +133,15 @@ public class AuthServiceImpl implements AuthService {
         String key = jwtUtil.getAuthKeys(userId);
         Long deleted = stringRedisTemplate.execute(LOGOUT_SCRIPT, List.of(key), jti);
         log.info("logout userId={}, whitelistDeleted={}", userId, deleted);
+    }
+
+    @Override
+    public UserVO getCurrentUser(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            // token 白名单仍存在但用户已被删除，按未登录处理
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        return UserVO.from(user);
     }
 }

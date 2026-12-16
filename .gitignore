@@ -32,3 +32,7 @@ Thumbs.db
 
 # DSH sandbox ACL repair artifacts
 .dsh-acl-recovery/
+
+# Postman local workspace
+.postman/
+postman/

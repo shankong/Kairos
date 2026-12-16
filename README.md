@@ -31,7 +31,7 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。它想解决�
 - [x] 数据库设计与五张核心表
 - [x] 用户注册、BCrypt 密码加密、JWT 鉴权基础
 - [x] 登录、登出、Redis 白名单与集成测试
-- [ ] `/api/auth/me`
+- [x] `/api/auth/me`（获取当前登录用户信息）
 - [x] 分页参数与分页响应（PageQuery / PageResult）
 - [x] 商品模块 Service：分页关键字查询、新增、编辑、删除
 - [ ] 商品管理 Controller 与管理端页面
@@ -148,7 +148,7 @@ npm run dev
 | POST | `/api/auth/login` | 已完成 |
 | POST | `/api/auth/logout` | 已完成 |
 | GET | `/api/health` | 已完成 |
-| GET | `/api/auth/me` | 规划中 |
+| GET | `/api/auth/me` | 已完成 |
 | GET/POST/PUT/DELETE | `/api/admin/products` | 开发中（Service 已完成） |
 | GET | `/api/seckill/activities` | 规划中 |
 | POST | `/api/seckill/{activityId}` | 规划中 |

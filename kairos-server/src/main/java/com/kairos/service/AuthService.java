@@ -3,6 +3,7 @@ package com.kairos.service;
 import com.kairos.dto.LoginRequest;
 import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
+import com.kairos.dto.UserVO;
 
 /**
  * <p>
@@ -36,4 +37,12 @@ public interface AuthService {
      * @param jti JWT 的唯一编号
      */
     void logout(Long userId, String jti);
+
+    /**
+     * 获取当前用户信息
+     * 
+     * @param userId 用户 id
+     * @return UserVO 当前用户登陆信息，不含敏感字段
+     */
+    UserVO getCurrentUser(Long userId);
 }

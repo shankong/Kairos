@@ -10,11 +10,13 @@ import com.kairos.context.UserContext;
 import com.kairos.dto.LoginRequest;
 import com.kairos.dto.LoginResponse;
 import com.kairos.dto.RegisterRequest;
+import com.kairos.dto.UserVO;
 import com.kairos.service.AuthService;
 
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -52,7 +54,7 @@ public class AuthController {
      * @param request 登陆请求对象，包含用户名、密码
      * @return Result<LoginResponse> 返回用户登陆的响应体
      */
-    @PostMapping("login")
+    @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) { 
         return Result.ok(authService.login(request));
     }
@@ -70,5 +72,21 @@ public class AuthController {
         }
         authService.logout(user.userId(), user.jti());
         return Result.ok();
+    }
+
+    /**
+     * <p>
+     *      获取当前用户登陆信息
+     * </p>
+     *
+     * @return Result<UserVO> 当前登录用户信息，不包含敏感字段
+     */
+    @GetMapping("/me")
+    public Result<UserVO> getCurrentUser() {
+        UserContext.LoginUser user = UserContext.get();
+        if (user == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        return Result.ok(authService.getCurrentUser(user.userId()));
     }
 }
