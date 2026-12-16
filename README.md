@@ -57,10 +57,11 @@ kairos/
 │       └── service/        # 业务逻辑
 ├── kairos-web/             # Vue 3 + TypeScript 前端
 ├── mysql/init/             # 数据库初始化脚本
-├── docs/                   # 设计文档与开发计划
+├── requirements/           # 开发需求（specs 设计文档 / plans 开发计划）
 ├── docker-compose.yml      # 本地 RabbitMQ
 ├── .env.example            # 环境变量模板
-└── AGENT.md                # AI 协作规范
+├── CLAUDE.md               # AI 协作规范
+└── README.md               # 项目说明
 ```
 
 ## 本地启动
@@ -155,9 +156,10 @@ npm run dev
 
 ## 设计文档
 
-- [系统设计](docs/superpowers/specs/2026-12-02-kairos-design.md)
-- [开发计划总览](docs/superpowers/plans/2026-12-02-kairos-plan-overview.md)
-- [AI 协作规范](AGENT.md)
+- [系统设计](requirements/specs/2026-12-02-kairos-design.md)
+- [开发计划总览](requirements/plans/2026-12-02-kairos-plan-overview.md)
+- [开发需求目录说明](requirements/README.md)
+- [AI 协作规范](CLAUDE.md)
 
 ## 说明
 

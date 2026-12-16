@@ -24,6 +24,9 @@ logs/
 .DS_Store
 Thumbs.db
 
+# Git worktrees
+.worktrees/
+
 # MemSearch local memory
 .memsearch/
 

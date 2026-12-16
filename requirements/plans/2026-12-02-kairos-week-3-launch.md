@@ -199,7 +199,7 @@
 **Files:**
 
 - Modify: `README.md`
-- Create: `docs/demo-script.md`（演示脚本，可选）
+- Create: `requirements/README.md` 中登记 `demo-script.md`（演示脚本，可选）
 
 **README 结构：**
 
