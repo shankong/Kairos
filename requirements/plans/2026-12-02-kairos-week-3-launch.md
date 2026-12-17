@@ -1,263 +1,268 @@
 # Kairos 第 3 周开发计划：完善与上线
 
-> 执行方式：本人按清单实现，AI 只做设计与评审。完成一项勾一项。
+> 2026-12-17 调整：聚焦 MVP 上线，移除支付宝回调/备案等与模拟支付无关的内容；接口规范、创建文件清单与集成测试 JSON 数据合并进每周任务。
 
-**Goal:** 补齐管理端订单与统计、用户订单页，完成全链路回归，部署到阿里云 ECS（域名 + HTTPS），并通过验收清单，产出 README 与简历素材。
+**Goal:** 补齐页面，部署到一台服务器，公网可访问，全流程验收通过。
 
-**Architecture:** 单台 ECS 上 Docker 运行 MySQL / Redis / RabbitMQ；后端 jar 由 systemd 托管并只监听 127.0.0.1:8080；Nginx 提供前端静态资源、SPA 回退与 `/api` 反向代理，certbot 负责 HTTPS。
-
-**Tech Stack:** 同前两周；新增 Nginx、certbot、systemd、JMeter（可选）。
-
-**Spec:** [2026-12-02-kairos-design.md](../specs/2026-12-02-kairos-design.md)（重点 §13.3、§14、§15、§17、§19）
+**Spec:** [2026-12-02-kairos-design.md](../specs/2026-12-02-kairos-design.md)（重点 §12–§15）
 
 ## Global Constraints
 
-- 单机部署；中间件端口（3306/6379/5672/15672）不对公网开放。
-- 域名 + HTTPS；支付宝回调地址 `https://<域名>/api/payment/notify`。
-- 所有密码与密钥放服务器 `/etc/kairos/kairos.env`，权限 600，禁止进 Git。
-- 生产配置使用 `prod` profile；前端构建产物由 Nginx 托管。
-- 验收以设计文档 §17 为准；未完成项要在 README 的“已知限制”里写明。
+- 统一响应 `{ "code": 0, "message": "ok", "data": ... }`；分页 `{ "list", "total", "page", "size" }`。
+- 管理端接口需 `role=1`；用户端订单/支付接口只能操作自己的数据。
+- 所有密码、密钥通过环境变量/服务器本地配置注入，不进 Git；上线前修改默认管理员密码。
 
 ## Review Focus（本周）
 
-1. 刷新 SPA 深层路由（如 `/orders`）→ Nginx 回退到 `index.html`，不能 404。
-2. HTTPS 下前端请求与支付宝回调地址一致 → 不出现混合内容、回调地址不匹配。
-3. 密钥与密码 → 不出现在 Git、前端产物、日志中。
-4. 中间件端口 → 公网不可访问，安全组只开 22/80/443。
-5. 生产环境 Redis 与 DB 库存 → 发布活动后一致，关单后同步回补。
+1. 普通用户访问管理端接口 → 1003。
+2. 用户查询/支付他人订单 → 4001。
+3. 线上环境关闭 Swagger、默认管理员密码已修改。
+4. 前端刷新任意路由不 404（Nginx SPA fallback）。
 
-## 本周目标与完成标志
+## 本周完成标志
 
-**周日可演示：**
-
-1. 在公网通过 `https://<域名>` 访问，注册登录、管理端发布活动、用户抢购、沙箱支付全流程可用。
-2. 刷新任意前端路由不 404；HTTP 自动跳 HTTPS。
-3. 支付宝异步回调在公网域名下正常工作。
-4. README 完整，简历项目描述可定稿。
-
-**解锁成就：** 你有了一个真正在线、可发给面试官链接的项目，而不只是本地跑通的代码。
+公网访问首页、登录、抢购、模拟支付、订单页、管理端均正常；全流程验收通过。
 
 ---
 
-## Task 3.1 管理端订单与数据概览（约 4–5 小时）
+## Task 3.1 管理端活动与订单页面（约 4–5 小时）
 
 **Files:**
-
 - Create: `controller/AdminOrderController.java`
-- Create: `service/AdminStatsService.java`、`service/impl/AdminStatsServiceImpl.java`
-- Create: `controller/AdminDashboardController.java`
-- Create: `dto/DashboardStatsVO.java`
-- Create: 前端 `src/api/adminOrder.ts`、`src/views/admin/OrderList.vue`、`src/views/admin/Dashboard.vue`
-- Test: `AdminStatsServiceTest.java`
+- Create: `dto/OrderVO.java`（如 Task 2 未建）
+- Create: `service/OrderService` 增加 `pageForAdmin(...)`
+- Create: 前端 `src/api/adminOrder.ts`、`src/views/admin/OrderList.vue`
+- Create: 前端 `src/api/activity.ts`（如 Task 1.5 已建则复用）、`src/views/admin/ActivityList.vue`（如 Task 1.5 已建则完善）
+- Modify: 前端管理端路由与菜单
+- Test: `AdminOrderControllerTest.java`
 
 **Interfaces:**
-
 - `GET /api/admin/orders?userId=&activityId=&status=&page=&size=` → `PageResult<OrderVO>`
 - `OrderVO` 字段：`orderNo`、`userId`、`username`、`activityId`、`productName`、`amount`、`status`、`createTime`、`payTime`
-- `GET /api/admin/dashboard/stats` → `DashboardStatsVO`
-- `DashboardStatsVO` 字段：`activityCount`、`orderCount`、`paidCount`、`gmv`、`payRate`
-- `payRate` = 已支付订单数 / 订单总数，保留两位小数；无订单时为 0
+- 管理端路由守卫校验 `role=1`
+
+**接口规范：**
+
+| 方法 | 路径 | 参数 | 成功 data |
+|------|------|------|-----------|
+| GET | `/api/admin/orders` | `userId`、`activityId`、`status`（均可选）、`page`、`size` | `PageResult<OrderVO>` |
+| GET | `/api/admin/activities` | 同 Task 1.5 | `PageResult<ActivityVO>` |
+
+**接口 JSON 示例：**
+
+```json
+// GET /api/admin/orders?status=0&page=1&size=10 响应
+{
+  "code": 0, "message": "ok",
+  "data": {
+    "list": [{
+      "orderNo": "20261220100000123456789", "userId": 2, "username": "alice",
+      "activityId": 10, "productName": "机械键盘", "amount": 99.00,
+      "status": 0, "createTime": "2026-12-20 10:00:01", "payTime": null
+    }],
+    "total": 1, "page": 1, "size": 10
+  }
+}
+```
+
+**集成测试数据：**
+- 准备 3 条订单：用户 A 待支付、用户 A 已支付、用户 B 已关闭。
+- 按 `status=0` 查询只返回第 1 条；按 `userId=2` 返回 2 条；无条件返回 3 条。
+- 普通用户 token 调用 → 1003；未登录 → 1002。
+- `page=0&size=1000` → 按 `page=1&size=100` 处理。
 
 - [ ] **Step 1: 写失败测试**
-  - 构造 3 单（2 已支付、1 待支付），断言订单数 3、支付数 2、GMV 为两笔金额之和、支付率 0.67。
-  - 按状态、活动、用户筛选结果正确。
 - [ ] **Step 2: 运行测试确认失败**
-- [ ] **Step 3: 实现查询与统计；运行测试至通过。**
-- [ ] **Step 4: 管理端页面**
-  - 订单表格、筛选条件、分页。
-  - 概览页四张指标卡；ECharts 图表为可选，时间不足先不做。
-- [ ] **Step 5: 提交**
-  - `feat: add admin order list and dashboard stats`
+- [ ] **Step 3: 实现后端查询接口；运行测试至通过**
+- [ ] **Step 4: 前端页面**（活动列表/创建/编辑/发布/下架；订单多条件查询分页；菜单与路由守卫）
+- [ ] **Step 5: 手动验收**
+- [ ] **Step 6: 提交** `feat: add admin order list and activity pages`
 
-**验收：** 管理员可查询订单；统计数字与数据库一致。
-
-**面试素材：** 统计 SQL 怎么写；GMV 为什么只算已支付；分页查询如何避免全表扫描。
+**验收：** 管理员能管理活动、按条件查看订单；普通用户无法访问管理端页面和接口。
 
 ---
 
-## Task 3.2 用户订单页与支付结果页（约 4–5 小时）
+## Task 3.2 用户订单页与支付（约 4–5 小时）
 
 **Files:**
-
-- Modify: `controller/OrderController.java`（列表、详情、取消）
-- Modify: `service/OrderService` 增加 `pageByUser`、`detail`、`cancel`
-- Create: 前端 `src/views/Orders.vue`、`src/views/OrderDetail.vue`、`src/views/PayResult.vue`
+- Create: `controller/OrderController.java`（列表、详情）
+- Modify: `service/OrderService` 增加 `pageByUser(Long userId, Integer status, PageQuery query)`、`detail(Long userId, String orderNo)`
+- Create: 前端 `src/views/Orders.vue`、`src/views/OrderDetail.vue`、`src/api/order.ts`
+- Modify: 前端路由
 - Test: `UserOrderTest.java`
 
 **Interfaces:**
-
 - `GET /api/orders?status=&page=&size=` → `PageResult<OrderVO>`（只返回当前用户）
 - `GET /api/orders/{orderNo}` → `OrderVO`；他人订单返回 4001
-- `OrderService.cancel(Long userId, String orderNo) : void`；待支付才可取消，取消后回补库存，保留已购集合（与超时关单一致）
-- `POST /api/orders/{orderNo}/cancel`
-- 支付结果页轮询订单状态，展示成功/处理中
+- 支付调用 Task 2.5 的 `POST /api/payment/{orderNo}/pay`
+- （可选）`POST /api/orders/{orderNo}/cancel`：待支付才可取消，取消后回补库存，保留已购集合
+
+**接口规范（需登录）：**
+
+| 方法 | 路径 | 参数 | 成功 data |
+|------|------|------|-----------|
+| GET | `/api/orders` | `status`（可选）、`page`、`size` | `PageResult<OrderVO>` |
+| GET | `/api/orders/{orderNo}` | — | `OrderVO` |
+| POST | `/api/payment/{orderNo}/pay` | — | `null` |
+
+**接口 JSON 示例：**
+
+```json
+// GET /api/orders?status=0&page=1&size=10 响应
+{
+  "code": 0, "message": "ok",
+  "data": {
+    "list": [{
+      "orderNo": "20261220100000123456789", "userId": 2, "username": "alice",
+      "activityId": 10, "productName": "机械键盘", "amount": 99.00,
+      "status": 0, "createTime": "2026-12-20 10:00:01", "payTime": null
+    }],
+    "total": 1, "page": 1, "size": 10
+  }
+}
+
+// GET /api/orders/20261220100000123456789 响应（已支付）
+{
+  "code": 0, "message": "ok",
+  "data": {
+    "orderNo": "20261220100000123456789", "userId": 2, "username": "alice",
+    "activityId": 10, "productName": "机械键盘", "amount": 99.00,
+    "status": 1, "createTime": "2026-12-20 10:00:01", "payTime": "2026-12-20 10:01:30"
+  }
+}
+
+// 他人订单
+{ "code": 4001, "message": "订单不存在", "data": null }
+```
+
+**集成测试数据：**
+- 用户 A 有 2 条订单（待支付、已支付），用户 B 有 1 条订单。
+- 用户 A 查列表只看到自己的 2 条；`status=1` 只看到 1 条。
+- 用户 A 查用户 B 的订单 → 4001。
+- 用户 A 对用户 B 的订单调用支付 → 4001。
 
 - [ ] **Step 1: 写失败测试**
-  - 用户只能看到自己的订单。
-  - 查询他人订单 → 4001。
-  - 已支付订单取消 → 4002。
 - [ ] **Step 2: 运行测试确认失败**
-- [ ] **Step 3: 实现查询与取消；运行测试至通过。**
-- [ ] **Step 4: 前端页面**
-  - 订单列表（状态筛选、分页）、详情（订单信息、去支付）、支付结果页。
-  - 空状态、加载态、错误提示齐全。
-- [ ] **Step 5: 提交**
-  - `feat: add user order pages`
+- [ ] **Step 3: 实现订单查询接口；运行测试至通过**
+- [ ] **Step 4: 前端页面**（我的订单分页、状态筛选、去支付按钮；订单详情、模拟支付按钮、支付后刷新状态、提示清晰）
+- [ ] **Step 5: 提交** `feat: add user order pages`
 
-**验收：** 用户订单链路完整；越权与状态校验正确；支付结果页能反映最终状态。
-
-**面试素材：** 水平越权怎么防；取消订单与超时关单如何复用同一套库存回补逻辑。
+**验收：** 用户能查看自己的订单并完成模拟支付；不能看到或操作他人订单。
 
 ---
 
-## Task 3.3 全链路回归与可选压测（约 3–4 小时）
-
-- [ ] **Step 1: 跑全部后端测试，确认全绿。**
-- [ ] **Step 2: 按设计文档 §17 验收标准逐条自测，记录结果。**
-- [ ] **Step 3: （可选）JMeter 压测**
-  - 库存 100、100 线程、循环 1 次。
-  - 断言：成功订单数 = 100，DB 库存 = 0，Redis 库存 = 0，无负数。
-  - 保存聚合报告截图。
-- [ ] **Step 4: 修复回归中发现的问题，提交 `fix: ...`。**
-- [ ] **Step 5: 写 3 行复盘。**
-
-**验收：** 核心链路无阻断问题；压测（如做）结果可解释。
-
-**面试素材：** 压测场景怎么设计；瓶颈可能在哪里；为什么不能只看 QPS。
-
----
-
-## Task 3.4 阿里云部署（约 6–8 小时）
+## Task 3.3 全链路回归（约 3–4 小时）
 
 **Files:**
+- Modify: 回归中发现问题的相关文件（先说明问题与方案再改）
+- Test: 补齐缺失测试
 
-- Create: `deploy/docker-compose.prod.yml`
+**回归清单：**
+- [ ] 按设计文档 §15 验收标准逐项手动验证
+- [ ] 新注册用户 → 浏览活动 → 抢购 → 轮询 → 订单页 → 模拟支付 → 已支付
+- [ ] 抢购后不支付 → 等超时（联调时可临时把 `seckill.order.timeout-seconds` 调小）→ 订单已关闭 → 库存回补 → 再抢提示 3004
+- [ ] 售罄、未开始、已结束、重复点击提示正确
+- [ ] `mvn test`、`npm run type-check`、`npm run build` 全部通过
+- [ ] 提交并勾选进度
+
+---
+
+## Task 3.4 部署到服务器（约 6–8 小时）
+
+**Files:**
+- Create: `deploy/docker-compose.prod.yml`（MySQL、Redis、RabbitMQ）
 - Create: `deploy/nginx/kairos.conf`
 - Create: `deploy/systemd/kairos.service`
 - Create: `deploy/README.md`（部署步骤与回滚）
 - Create: `deploy/.env.example`（占位值，不含真实密钥）
 
-**Interfaces:**
+**部署配置规范：**
+- 服务器：1 台云服务器（2 核 4G 即可），安全组只开放 22、80（可选 443）。
+- 中间件：Docker Compose 启动 MySQL 8、Redis 7、RabbitMQ 3-management，数据卷持久化，端口不对公网开放。
+- 后端：`mvn package` 得到 `kairos-server.jar`，systemd 托管，`java -jar kairos-server.jar --spring.profiles.active=prod`，监听 127.0.0.1:8080。
+- 前端：`npm run build` 产物上传到 Nginx 静态目录。
+- Nginx：静态资源 + `/api` 反代到 `127.0.0.1:8080` + SPA fallback 到 `index.html`；透传 `X-Forwarded-For`。
 
-- 后端监听 `127.0.0.1:8080`
-- 前端静态目录 `/var/www/kairos`
-- Nginx：443 提供站点；80 跳 443；`/api` 反代到 `127.0.0.1:8080`；SPA 回退到 `index.html`
-- 环境变量文件 `/etc/kairos/kairos.env`，权限 600
+**Nginx 关键配置示例：**
 
-**部署顺序：**
+```nginx
+server {
+    listen 80;
+    server_name _;
 
-- [ ] **Step 1: 准备服务器与域名**
-  - ECS 建议 2 核 4G、Ubuntu 22.04；大陆地域需 ICP 备案，赶时间优先香港地域。
-  - 域名 A 记录指向公网 IP；安全组只放行 22、80、443。
-- [ ] **Step 2: 装 Docker 与 compose 插件**
-  - 用官方脚本安装；`docker compose version` 确认可用。
-- [ ] **Step 3: 起生产中间件**
-  - 用 `deploy/docker-compose.prod.yml` 起 MySQL / Redis / RabbitMQ，全部强密码。
-  - 首次启动前让 MySQL 执行 `mysql/init/01-schema.sql`（挂载 initdb 目录或手动导入），确认表结构存在。
-  - 端口只绑定 `127.0.0.1`；用 `ss -lntp` 确认 3306/6379/5672 没有监听在 `0.0.0.0`。
-- [ ] **Step 4: 部署后端**
-  - 本地 `mvn clean package`，上传 `kairos-server.jar` 到 `/opt/kairos/`。
-  - 配置 `/etc/kairos/kairos.env`（数据库、Redis、JWT、支付宝密钥）。
-  - 安装 systemd 服务，`systemctl enable --now kairos`；`curl 127.0.0.1:8080/api/health` 返回 ok。
-- [ ] **Step 5: 部署前端与 Nginx**
-  - 本地 `npm run build`，上传 `dist/` 到 `/var/www/kairos`。
-  - 配置 Nginx：443 + SPA 回退 + `/api` 反代，反代时设置 `X-Forwarded-For` 以保证限流拿到真实 IP；certbot 签发证书；80 跳 443。
-  - 验证：`curl -I https://<域名>` 为 200；刷新 `/orders` 不 404。
-- [ ] **Step 6: 配置支付宝回调**
-  - 沙箱应用的 notifyUrl 改为 `https://<域名>/api/payment/notify`，returnUrl 改为 `https://<域名>/pay/result`。
-  - 完成一次真实沙箱支付，确认回调到达。
-- [ ] **Step 7: 提交部署配置**
-  - `chore: add production deployment config`（只提交模板与占位值）。
+    root /var/www/kairos;
+    index index.html;
 
-**验收：** 公网 HTTPS 可访问；SPA 路由正常；回调可达；中间件端口不暴露；密钥不在 Git。
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
 
-**面试素材：** 单机部署拓扑；systemd 与 Nginx 各自负责什么；HTTPS 证书怎么续期；安全组最小开放原则。
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
 
----
+**systemd 服务示例：**
 
-## Task 3.5 生产环境验收（约 2–3 小时）
+```ini
+[Unit]
+Description=Kairos Server
+After=network.target
 
-- [ ] **Step 1: 按设计文档 §17 在生产环境逐条验收：**
-  - 发布活动后 Redis 预热正确。
-  - 售罄后不再生成订单，DB 库存与订单数一致。
-  - 同一用户重复点击只生成一单。
-  - MQ 重复消息不产生重复订单。
-  - 超时订单自动关闭并回补库存（可临时把超时改成 2 分钟验证；改队列 TTL 需删除旧队列重建，验完改回 15 分钟并重建）。
-  - 支付宝沙箱支付成功，重复回调幂等。
-  - 公网用户端与管理端主要页面可用。
-- [ ] **Step 2: 检查日志**
-  - requestId 能串起“接口 → MQ → 订单 → 支付”全链路。
-  - 日志中无密码、密钥、完整敏感回调报文。
-- [ ] **Step 3: 记录已知限制**
-  - 单机、无本地消息表、无退款、未做压测等，写入 README。
-- [ ] **Step 4: 打 tag `v1.0`。**
+[Service]
+WorkingDirectory=/opt/kairos
+EnvironmentFile=/opt/kairos/.env
+ExecStart=/usr/bin/java -jar /opt/kairos/kairos-server.jar --spring.profiles.active=prod
+Restart=on-failure
 
----
+[Install]
+WantedBy=multi-user.target
+```
 
-## Task 3.6 README 与简历素材（约 3–4 小时）
+**上线前检查数据：**
+- 服务器 `.env` 中 `MYSQL_PASSWORD`、`REDIS_PASSWORD`、`RABBITMQ_PASSWORD`、`JWT_SECRET` 均为新生成的值。
+- 默认管理员 `admin/123456` 已用 BCrypt 新哈希替换。
+- prod 配置关闭 Swagger。
+- 本地 `.env` 与 `deploy/.env.example` 均未提交真实密钥。
 
-**Files:**
+- [ ] **Step 1: 服务器初始化**（安装 Docker、JDK 17+、Nginx；拉取代码或上传产物）
+- [ ] **Step 2: 启动中间件并执行 `mysql/init/01-schema.sql`**
+- [ ] **Step 3: 部署后端 jar + systemd，`systemctl enable --now kairos`**
+- [ ] **Step 4: 部署前端产物 + Nginx 配置，`nginx -t && systemctl reload nginx`**
+- [ ] **Step 5: 公网访问 `http://<服务器IP>/api/health` 返回 code=0**
+- [ ] **Step 6: 提交** `chore: add production deployment config`（只提交模板与占位值）
 
-- Modify: `README.md`
-- Create: `requirements/README.md` 中登记 `demo-script.md`（演示脚本，可选）
-
-**README 结构：**
-
-- [ ] **Step 1: 项目介绍**
-  - 一句话：Kairos（刻时）· 限时抢购平台。
-  - 宣传语：恰逢其时。
-  - 功能列表：用户端、管理端、秒杀链路、支付。
-- [ ] **Step 2: 架构与技术栈**
-  - 放一张架构图（可用 Mermaid）：浏览器 → Nginx → Spring Boot → MySQL/Redis/RabbitMQ → 支付宝。
-  - 列出技术栈与关键设计：Lua 扣库存、MQ 异步下单、支付幂等、超时关单。
-- [ ] **Step 3: 本地启动**
-  - 前置依赖、`docker compose up -d`、后端启动、前端启动。
-  - 默认管理员账号（仅开发环境）与重置密码提示。
-- [ ] **Step 4: 部署说明**
-  - 指向 `deploy/README.md`；写清 HTTPS 与回调配置。
-- [ ] **Step 5: 面试要点**
-  - 从设计文档 §19 挑 6–8 条，写成问答式短段落。
-- [ ] **Step 6: 简历项目描述（可直接改）**
-  - “基于 Spring Boot 3 + Vue 3 独立设计并实现限时抢购平台 Kairos；使用 Redis Lua 原子扣减与 RabbitMQ 异步下单解决超卖与峰值流量，支付回调通过验签、金额校验、条件更新保证幂等；部署于阿里云 ECS，配置 Nginx + HTTPS。”
-  - 再补一条量化结果（压测或并发测试数字，没有就写“并发测试验证库存 1 时仅 1 人成功”）。
-- [ ] **Step 7: 截图与演示**
-  - 首页、详情、订单、管理端、支付成功各一张；可选 30 秒录屏。
-- [ ] **Step 8: 提交**
-  - `docs: complete README and interview notes`
+**验收：** 公网能打开前端页面并完成登录；后端重启后自动拉起。
 
 ---
 
-## 本周验收清单
+## Task 3.5 上线验收
 
-- [ ] 管理端订单查询与统计可用。
-- [ ] 用户订单页、支付结果页完整。
-- [ ] 设计文档 §17 验收项全部通过或已在 README 标注限制。
-- [ ] 公网 HTTPS 可访问，SPA 路由刷新不 404。
-- [ ] 支付宝回调在域名下正常，重复回调安全。
-- [ ] 中间件端口不对公网开放，密钥不在 Git。
-- [ ] README、架构图、简历描述、截图完成。
-- [ ] tag `v1.0` 已打。
+- [ ] 公网访问首页、登录、抢购、支付、订单页均正常
+- [ ] 管理端发布活动、查看订单正常
+- [ ] 重复支付、已关闭订单支付、售罄等异常提示正确
+- [ ] 刷新 `/orders` 等前端路由不 404
+- [ ] 服务器重启后服务自动恢复（systemd enabled）
 
-## 上线检查表（发布前逐项确认）
+---
 
-- [ ] 服务器时间与时区正确（`date`、`timedatectl`）。
-- [ ] 数据库已导入表结构，admin 密码已改。
-- [ ] Redis 设置了密码，且只监听本机。
-- [ ] RabbitMQ 默认账号已改，管理台不对公网开放。
-- [ ] 后端 `prod` profile 生效，日志级别为 info。
-- [ ] Nginx 配置 `nginx -t` 通过，证书自动续期已启用。
-- [ ] 支付宝 notifyUrl / returnUrl 与线上域名完全一致。
-- [ ] 备份策略：至少手动 `mysqldump` 一次并保存。
+## Task 3.6 README 与复盘
+
+- [ ] 更新 README：开发状态、接口进度、启动步骤、部署说明
+- [ ] 写 3 行复盘：学会了什么、卡在哪里、下一步想扩展什么
+- [ ] 提交 `docs: complete README and deployment notes`
+
+---
 
 ## 卡住时
 
-- 页面 502：先看 `systemctl status kairos` 与后端日志，再看 Nginx error log。
-- 回调不到：用 `curl -X POST https://<域名>/api/payment/notify` 看是否到达应用（返回 failure 说明通了，只是参数不对）。
-- 混合内容：浏览器控制台看请求是否仍是 http；确认前端 `baseURL` 为相对路径 `/api`。
-- 端口暴露：`ss -lntp` + 阿里云安全组双向确认。
-- 超过 30 分钟无进展，带上现象和已尝试动作来找我。
-
-## 成就标记
-
-- [ ] 把线上链接发给一个朋友，让他在手机上打开一次首页。
-- [ ] 在 README 顶部放一张项目截图，这就是你简历项目的门面。
+- 秒杀返回异常：先看 Redis 三个键的值与 TTL，再查应用日志中的 `requestId`。
+- 订单没生成：确认 MQ 队列有没有积压、消费者有没有报错、`request_id` 是否重复。
+- 支付失败：确认订单状态（待支付/已关闭）、是否本人订单。
+- 库存不一致：用 DB 的 `stock`、订单数、Redis 库存三方对照，先定位是哪个环节漏了。
+- 公网打不开：检查安全组 80 端口、Nginx 配置 `nginx -t`、后端是否监听 127.0.0.1:8080。
+- 超过 30 分钟无进展，带上现象和已尝试动作来找 AI。
