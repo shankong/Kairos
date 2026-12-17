@@ -8,6 +8,15 @@ export interface ApiResponse<T> {
     data: T
 };
 
+// 登录过期时统一清理本地登录信息并回到登录页
+function handleUnauthorized() {
+    localStorage.removeItem('kairos-token')
+    localStorage.removeItem('kairos-user')
+    if (window.location.pathname !== '/admin/login') {
+        window.location.href = '/admin/login'
+    }
+}
+
 // 专门给 Kairos 后端使用的 Axios 请求实例
 const request = axios.create({
     baseURL: '/api', // 公共请求前缀
@@ -21,6 +30,10 @@ request.interceptors.response.use(
 
         if (result.code !== 0) {
             ElMessage.error(result.message || '请求失败')
+            // 1002 = 未登录或登录已过期
+            if (result.code === 1002) {
+                handleUnauthorized()
+            }
             return Promise.reject(new Error(result.message || '请求失败'))
         }
         
