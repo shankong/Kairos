@@ -158,7 +158,8 @@
 - Modify: `ResultCode.java`（如缺 2002–2005 错误码）
 - Test: `AdminActivityIntegrationTest.java`、`ActivityCacheServiceTest.java`
 
-**Interfaces:**
+**Service 方法签名**
+
 - `ActivityService.page(PageQuery query, Long productId, Integer status) : PageResult<ActivityVO>`
 - `ActivityService.create(ActivitySaveRequest req) : Long`
 - `ActivityService.update(Long id, ActivitySaveRequest req) : void`
@@ -173,13 +174,15 @@
 
 **接口规范（管理端，需 `role=1`）：**
 
-| 方法 | 路径 | 请求体 / 参数 | 成功 data |
-|------|------|---------------|-----------|
-| GET | `/api/admin/activities` | `page`、`size`、`productId`（可选）、`status`（可选） | `PageResult<ActivityVO>` |
-| POST | `/api/admin/activities` | `ActivitySaveRequest` | `Long` 活动 ID |
-| PUT | `/api/admin/activities/{id}` | `ActivitySaveRequest` | `null` |
-| POST | `/api/admin/activities/{id}/publish` | 无 | `null` |
-| POST | `/api/admin/activities/{id}/offline` | 无 | `null` |
+> 2026-12-19 补充：Service 返回业务数据，Controller 用 `Result.ok(data)` 封装成功响应。Service 返回 `void` 时，Controller 调用 `Result.ok()`，响应中的 `data` 为 `null`。下表列出接口约定，最后一列仅表示响应体中的 `data`。
+
+| 方法 | 路径 | 请求体 / 参数 | Service 返回类型 | Controller 返回类型 | 成功响应的 `data` |
+|------|------|---------------|------------------|---------------------|-------------------|
+| GET | `/api/admin/activities` | `page`、`size`、`productId`（可选）、`status`（可选） | `PageResult<ActivityVO>` | `Result<PageResult<ActivityVO>>` | `PageResult<ActivityVO>` |
+| POST | `/api/admin/activities` | `ActivitySaveRequest` | `Long` | `Result<Long>` | `Long` 活动 ID |
+| PUT | `/api/admin/activities/{id}` | `ActivitySaveRequest` | `void` | `Result<Void>` | `null` |
+| POST | `/api/admin/activities/{id}/publish` | 无 | `void` | `Result<Void>` | `null` |
+| POST | `/api/admin/activities/{id}/offline` | 无 | `void` | `Result<Void>` | `null` |
 
 `ActivitySaveRequest`：`productId`（必填）、`seckillPrice`（>0）、`stock`（≥1）、`startTime`、`endTime`（格式 `yyyy-MM-dd HH:mm:ss`，结束必须晚于开始）。
 `ActivityVO`：`id`、`productId`、`productName`、`imageUrl`、`seckillPrice`、`stock`、`initialStock`、`startTime`、`endTime`、`status`、`createTime`。
@@ -253,6 +256,7 @@ mockMvc.perform(post("/api/admin/activities")
 - [ ] **Step 1: 写失败测试**（上述 1–7）
 - [ ] **Step 2: 运行测试确认失败**
 - [ ] **Step 3: 实现活动 CRUD 与预热**
+  - [x] 管理端活动分页查询，支持商品 ID 和状态筛选，批量查询关联商品，接口测试通过。
   - 创建/编辑仅限草稿；发布校验商品存在且上架。
   - 发布与预热放在同一事务语义里：先改状态，预热失败则抛异常回滚。
   - 发布/下架用 Redisson 锁 `lock:activity:{activityId}` 包住，防止重复发布。

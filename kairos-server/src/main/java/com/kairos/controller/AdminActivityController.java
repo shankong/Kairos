@@ -1,0 +1,49 @@
+package com.kairos.controller;
+
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.kairos.common.PageResult;
+import com.kairos.common.Result;
+import com.kairos.dto.ActivityVO;
+import com.kairos.dto.PageQuery;
+import com.kairos.service.ActivityService;
+
+import jakarta.annotation.Resource;
+
+import org.springframework.web.bind.annotation.GetMapping;
+
+
+/**
+ * <p>
+ *      管理端活动接口
+ *      提供活动的增删改查，需要管理员权限
+ * </p>
+ *
+ * @author shankong
+ * @since 2026-12-19
+ */
+@RestController
+@RequestMapping("/api/admin/activities")
+public class AdminActivityController {
+    @Resource
+    private ActivityService activityService;
+
+    /**
+     * 活动分页列表
+     *
+     * @param query     分页查询参数
+     * @param productId 商品 ID，可选
+     * @param status    活动状态，可选
+     * @return 活动分页查询结果
+     */
+    @GetMapping
+    public Result<PageResult<ActivityVO>> page(PageQuery query, 
+            @RequestParam(required = false) Long productId, 
+            @RequestParam(required = false) Integer status) {
+        PageResult<ActivityVO> pageResult = activityService.page(query, productId, status);
+        return Result.ok(pageResult);
+    }
+    
+}
