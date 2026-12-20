@@ -6,13 +6,18 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.kairos.common.PageResult;
 import com.kairos.common.Result;
+import com.kairos.dto.ActivitySaveRequest;
 import com.kairos.dto.ActivityVO;
 import com.kairos.dto.PageQuery;
 import com.kairos.service.ActivityService;
 
 import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
 
 
 /**
@@ -45,5 +50,10 @@ public class AdminActivityController {
         PageResult<ActivityVO> pageResult = activityService.page(query, productId, status);
         return Result.ok(pageResult);
     }
-    
+
+    @PostMapping
+    public Result<Long> create(@Valid @RequestBody ActivitySaveRequest req) {
+        Long result = activityService.create(req);
+        return Result.ok(result);
+    }
 }

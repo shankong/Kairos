@@ -1,6 +1,7 @@
 package com.kairos.service;
 
 import com.kairos.common.PageResult;
+import com.kairos.dto.ActivitySaveRequest;
 import com.kairos.dto.ActivityVO;
 import com.kairos.dto.PageQuery;
 
@@ -22,4 +23,12 @@ public interface ActivityService {
      * @return 当前活动列表以及总条数
      */
     PageResult<ActivityVO> page(PageQuery query, Long productId, Integer status);
+
+    /**
+     * 创建活动
+     *
+     * @param req 传入的活动数据
+     * @return 新创建的活动 ID
+     */
+    Long create(ActivitySaveRequest req);
 }

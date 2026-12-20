@@ -11,6 +11,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.kairos.common.BusinessException;
 import com.kairos.common.PageResult;
 import com.kairos.common.ResultCode;
+import com.kairos.context.UserContext;
 import com.kairos.dto.PageQuery;
 import com.kairos.dto.ProductSaveRequest;
 import com.kairos.dto.ProductVO;
@@ -70,14 +71,18 @@ public class ProductServiceImpl implements ProductService {
         if (product.getStatus() == null) {
             product.setStatus(1);
         }
+        int rows;
         try {
-            productMapper.insert(product);
-        } catch (Exception e) {
-            // 记录失败原因（含完整堆栈），对外统一抛系统异常，不向用户暴露内部细节
-            log.error("添加商品失败，name={}, subtitle={}", product.getName(), product.getSubtitle(), e);
+            rows = productMapper.insert(product);
+        } catch (RuntimeException e) {
+            log.error("添加商品失败，operatorId={}", UserContext.getUserId(), e);
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
         }
-        log.info("添加商品成功，id={}, name={}", product.getId(), product.getName());
+        if (rows != 1) {
+            log.error("添加商品失败，operatorId={}, rows={}", UserContext.getUserId(), rows);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        }
+        log.info("添加商品成功，operatorId={}, productId={}", UserContext.getUserId(), product.getId());
         return product.getId();
     }
 
@@ -94,14 +99,18 @@ public class ProductServiceImpl implements ProductService {
         }
         Product product = toEntity(request);
         product.setId(id);
+        int rows;
         try {
-            productMapper.updateById(product);
-        } catch (Exception e) {
-            // 记录失败原因（含完整堆栈），对外统一抛系统异常，不向用户暴露内部细节
-            log.error("更改商品失败，name={}, subtitle={}", product.getName(), product.getSubtitle(), e);
+            rows = productMapper.updateById(product);
+        } catch (RuntimeException e) {
+            log.error("更改商品失败，operatorId={}, productId={}", UserContext.getUserId(), id, e);
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
         }
-        log.info("更改商品成功，id={}, name={}", product.getId(), product.getName());
+        if (rows != 1) {
+            log.error("更改商品失败，operatorId={}, productId={}, rows={}", UserContext.getUserId(), id, rows);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        }
+        log.info("更改商品成功，operatorId={}, productId={}", UserContext.getUserId(), id);
     }
 
     /**
@@ -115,14 +124,18 @@ public class ProductServiceImpl implements ProductService {
         if (product == null) {
             throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
         }
+        int rows;
         try {
-            productMapper.deleteById(id);
-        } catch (Exception e) {
-            // 记录失败原因（含完整堆栈），对外统一抛系统异常，不向用户暴露内部细节
-            log.error("删除商品失败，name={}, subtitle={}", product.getName(), product.getSubtitle(), e);
+            rows = productMapper.deleteById(id);
+        } catch (RuntimeException e) {
+            log.error("删除商品失败，operatorId={}, productId={}", UserContext.getUserId(), id, e);
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
         }
-        log.info("删除商品成功，id={}, name={}", product.getId(), product.getName());
+        if (rows != 1) {
+            log.error("删除商品失败，operatorId={}, productId={}, rows={}", UserContext.getUserId(), id, rows);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        }
+        log.info("删除商品成功，operatorId={}, productId={}", UserContext.getUserId(), id);
         
     }
 
