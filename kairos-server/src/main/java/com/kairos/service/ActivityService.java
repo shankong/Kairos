@@ -7,7 +7,7 @@ import com.kairos.dto.PageQuery;
 
 /**
  * <p>
- *      活动管理服务
+ * 活动管理服务
  * </p>
  * 
  * @author shankong
@@ -17,9 +17,9 @@ public interface ActivityService {
     /**
      * 分页查询活动列表
      * 
-     * @param query 分页参数（page、size）
+     * @param query     分页参数（page、size）
      * @param productId 商品 id
-     * @param status 活动状态
+     * @param status    活动状态
      * @return 当前活动列表以及总条数
      */
     PageResult<ActivityVO> page(PageQuery query, Long productId, Integer status);
@@ -31,4 +31,6 @@ public interface ActivityService {
      * @return 新创建的活动 ID
      */
     Long create(ActivitySaveRequest req);
+
+    void update(Long id, ActivitySaveRequest req);
 }

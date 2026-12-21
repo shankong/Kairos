@@ -3,10 +3,12 @@ package com.kairos.common;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * 全局异常处理类
@@ -17,6 +19,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** 路径或查询参数类型转换失败时，Controller 方法尚未执行。 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Result<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return Result.fail(ResultCode.PARAM_ERROR, "参数 " + e.getName() + " 类型错误");
+    }
+
+    /** 请求体缺失或无法解析时，不向客户端暴露底层解析异常。 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result<Void> handleUnreadableBody() {
+        return Result.fail(ResultCode.PARAM_ERROR, "请求体缺失或格式错误，请检查 JSON 和字段格式");
+    }
 
     /**
      * 处理业务异常

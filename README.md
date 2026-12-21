@@ -36,7 +36,9 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 - [x] 管理端后台布局（侧边栏 / 顶栏 / 退出登录）与路由守卫，活动、订单菜单为占位页
 - [x] 管理端活动分页查询接口，支持按商品 ID 和活动状态筛选
 - [x] 管理端创建活动草稿，校验商品、库存和活动时间
-- [ ] 活动编辑、发布、下架、Redis 预热与管理端活动页面
+- [x] 管理端编辑活动草稿，按活动 ID 和草稿状态更新，同步初始库存与剩余库存
+- [x] 全局处理路径和查询参数类型错误、请求体缺失或解析失败，统一返回业务码 `1001`
+- [ ] 活动发布、下架、Redis 预热与管理端活动页面
 - [ ] 用户端活动列表与详情页
 - [ ] 秒杀核心链路（限流、Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 模拟支付与超时关单
@@ -154,7 +156,7 @@ npm run dev
 | GET/POST/PUT/DELETE | `/api/admin/products` | 已完成 |
 | GET | `/api/admin/activities` | 已完成 |
 | POST | `/api/admin/activities` | 已完成 |
-| PUT | `/api/admin/activities/{id}` | 规划中 |
+| PUT | `/api/admin/activities/{id}` | 已完成（仅草稿） |
 | POST | `/api/admin/activities/{id}/publish`、`/offline` | 规划中 |
 | GET | `/api/seckill/activities` | 规划中 |
 | POST | `/api/seckill/{activityId}` | 规划中 |

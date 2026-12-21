@@ -17,13 +17,13 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-
-
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * <p>
- *      管理端活动接口
- *      提供活动的增删改查，需要管理员权限
+ * 管理端活动接口
+ * 提供活动的增删改查，需要管理员权限
  * </p>
  *
  * @author shankong
@@ -44,8 +44,8 @@ public class AdminActivityController {
      * @return 活动分页查询结果
      */
     @GetMapping
-    public Result<PageResult<ActivityVO>> page(PageQuery query, 
-            @RequestParam(required = false) Long productId, 
+    public Result<PageResult<ActivityVO>> page(PageQuery query,
+            @RequestParam(required = false) Long productId,
             @RequestParam(required = false) Integer status) {
         PageResult<ActivityVO> pageResult = activityService.page(query, productId, status);
         return Result.ok(pageResult);
@@ -55,5 +55,11 @@ public class AdminActivityController {
     public Result<Long> create(@Valid @RequestBody ActivitySaveRequest req) {
         Long result = activityService.create(req);
         return Result.ok(result);
+    }
+
+    @PutMapping("/{id}")
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody ActivitySaveRequest req) {
+        activityService.update(id, req);
+        return Result.ok();
     }
 }
