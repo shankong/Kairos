@@ -31,7 +31,7 @@ import com.kairos.service.ProductService;
  * @since 2026-12-09
  */
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/admin/products")
 public class AdminProductController {
 
     @Resource
@@ -44,7 +44,7 @@ public class AdminProductController {
      * @param keyword 条件查询字符，可选
      * @return 当前页数据，total 总条数，page 当前页码，size 每页条数
      */
-    @GetMapping("/products")
+    @GetMapping
     public Result<PageResult<ProductVO>> page(PageQuery query, @RequestParam(required = false) String keyword) {
         PageResult<ProductVO> result = productService.page(query, keyword);
         return Result.ok(result);
@@ -56,7 +56,7 @@ public class AdminProductController {
      * @param request 新增商品请求体（JSON）
      * @return 新建商品的 id
      */
-    @PostMapping("/products")
+    @PostMapping
     public Result<Long> create(@Valid @RequestBody ProductSaveRequest request) {
         Long id = productService.create(request);
         return Result.ok(id);
@@ -69,7 +69,7 @@ public class AdminProductController {
      * @param request 更改的内容请求体
      * @return 统一的 Result
      */
-    @PutMapping("/products/{id}")
+    @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id, @Valid @RequestBody ProductSaveRequest request) {
         productService.update(id, request);
         return Result.ok();
@@ -81,7 +81,7 @@ public class AdminProductController {
      * @param id 要删除商品的 id
      * @return 统一的 Result
      */
-    @DeleteMapping("/products/{id}")
+    @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id){
         productService.delete(id);
         return Result.ok();

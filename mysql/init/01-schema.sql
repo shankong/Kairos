@@ -45,11 +45,13 @@ CREATE TABLE `t_product` (
   `image_url`      VARCHAR(500)  DEFAULT NULL            COMMENT '图片外链',
   `description`    TEXT                                  COMMENT '描述',
   `original_price` DECIMAL(10,2) NOT NULL DEFAULT 0.00   COMMENT '原价',
+  `available_stock` INT          NOT NULL DEFAULT 0      COMMENT '商品可用库存（未分配给活动）',
   `status`         TINYINT       NOT NULL DEFAULT 1      COMMENT '0 下架，1 上架',
   `create_time`    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time`    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  KEY `idx_status` (`status`)
+  KEY `idx_status` (`status`),
+  CONSTRAINT `chk_product_available_stock_non_negative` CHECK (`available_stock` >= 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '商品表';
 
 -- ------------------------------------------------------------
@@ -125,8 +127,8 @@ INSERT INTO `t_user` (`username`, `password`, `nickname`, `phone`, `role`, `stat
 VALUES ('admin', '$2a$10$wEAmFKsDQOPyIZ8MSn3EjO07FdXAt8jR6ILgTwBs4YmGmtrTb/XoO', '管理员', NULL, 1, 1);
 
 -- 示例商品（可在管理端修改或删除）
-INSERT INTO `t_product` (`name`, `subtitle`, `image_url`, `description`, `original_price`, `status`)
-VALUES ('Kairos 限定礼盒', '恰逢其时，限量发售', 'https://placehold.co/600x400?text=Kairos', '用于演示秒杀流程的示例商品，可在管理端修改。', 299.00, 1);
+INSERT INTO `t_product` (`name`, `subtitle`, `image_url`, `description`, `original_price`, `available_stock`, `status`)
+VALUES ('Kairos 限定礼盒', '恰逢其时，限量发售', 'https://placehold.co/600x400?text=Kairos', '用于演示秒杀流程的示例商品，可在管理端修改。', 299.00, 1000, 1);
 
 -- ------------------------------------------------------------
 -- 可选：秒杀请求日志表（设计文档 §8.6，非必做）

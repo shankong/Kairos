@@ -1,10 +1,17 @@
 package com.kairos.service.impl;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -20,6 +27,7 @@ import com.kairos.entity.Product;
 import com.kairos.entity.SeckillActivity;
 import com.kairos.mapper.ProductMapper;
 import com.kairos.mapper.SeckillActivityMapper;
+import com.kairos.service.ActivityCacheService;
 import com.kairos.service.ActivityService;
 
 import jakarta.annotation.Resource;
@@ -32,6 +40,14 @@ public class ActivityServiceImpl implements ActivityService {
     private SeckillActivityMapper seckillActivityMapper;
     @Resource
     private ProductMapper productMapper;
+    @Resource
+    private StringRedisTemplate redisTemplate;
+    @Resource
+    private RedissonClient redissonClient;
+    @Resource
+    private TransactionTemplate transactionTemplate;
+    @Resource
+    private ActivityCacheService activityCacheService;
 
     @Override
     public PageResult<ActivityVO> page(PageQuery query, Long productId, Integer status) {
@@ -192,6 +208,133 @@ public class ActivityServiceImpl implements ActivityService {
                 updateActivity.getStock());
     }
 
+    @Override
+    public void publish(Long activityId) {
+        // 命名 Redis 锁
+        String lockKey = "lockKey:activity:" + activityId;
+        // 建立 Redis 锁
+        RLock lock = redissonClient.getLock(lockKey);
+
+        try {
+            // 尝试获取 Redis 锁
+            boolean locked = lock.tryLock(0, TimeUnit.SECONDS);
+            if (!locked)
+                throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+
+            // 开启数据库事务
+            transactionTemplate.executeWithoutResult(status -> {
+                // 查询活动并怕判断是否存在或为草稿
+                SeckillActivity activity = seckillActivityMapper.selectById(activityId);
+                if (activity == null) {
+                    throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
+                }
+                if (activity.getStatus() != 0) {
+                    log.warn("发布秒杀活动失败，原因=活动非草稿状态，operatorId={}, activityId={}, status={}",
+                            UserContext.getUserId(),
+                            activityId,
+                            activity.getStatus());
+
+                    throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+                }
+
+                // 校验活动业务规则
+                LocalDateTime now = LocalDateTime.now();
+                if (!activity.getEndTime().isAfter(activity.getStartTime())) {
+                    throw new BusinessException(
+                            ResultCode.ACTIVITY_TIME_INVALID);
+                }
+                if (!activity.getEndTime().isAfter(now)) {
+                    log.warn("发布秒杀活动失败，原因=活动已过期，activityId={}, endTime={}, now={}",
+                            activityId,
+                            activity.getEndTime(),
+                            now);
+
+                    throw new BusinessException(ResultCode.ACTIVITY_TIME_INVALID);
+                }
+                Integer stock = activity.getStock();
+                if (stock == null || stock < 1) {
+                    throw new BusinessException(ResultCode.ACTIVITY_STOCK_INVALID);
+                }
+
+                // 查询关联商品，并判断商品属性
+                Product product = productMapper.selectById(activity.getProductId());
+                if (product == null) {
+                    throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
+                }
+                if (product.getStatus() == 0) {
+                    throw new BusinessException(ResultCode.PRODUCT_OFFLINE);
+                }
+                if (product.getAvailableStock() < activity.getStock()) {
+                    log.warn(
+                            "发布秒杀活动失败，原因=商品可用库存不足，operatorId={}, activityId={}, productId={}, availableStock={}, activityStock={}",
+                            UserContext.getUserId(),
+                            activityId,
+                            product.getId(),
+                            product.getAvailableStock(),
+                            activity.getStock());
+
+                    throw new BusinessException(ResultCode.ACTIVITY_STOCK_INVALID);
+                }
+
+                // 预占商品库存
+                LambdaUpdateWrapper<Product> stockWrapper = new LambdaUpdateWrapper<>();
+                stockWrapper
+                        .eq(Product::getId, activity.getProductId())
+                        .eq(Product::getStatus, 1)
+                        .ge(Product::getAvailableStock, activity.getStock())
+                        .setDecrBy(Product::getAvailableStock, activity.getStock());
+                int stockRows = productMapper.update(null, stockWrapper);
+                if (stockRows != 1) {
+                    log.warn("商品库存预占失败，activityId={}, productId={}, requestedStock={}",
+                            activityId, activity.getProductId(), activity.getStock());
+
+                    throw new BusinessException(ResultCode.ACTIVITY_STOCK_INVALID);
+                }
+
+                // 条件更新活动状态
+                LambdaUpdateWrapper<SeckillActivity> activityWrapper = new LambdaUpdateWrapper<>();
+                activityWrapper
+                        .eq(SeckillActivity::getId, activityId)
+                        .eq(SeckillActivity::getStatus, 0)
+                        .set(SeckillActivity::getStatus, 1);
+                int statusRows = seckillActivityMapper.update(null, activityWrapper);
+                if (statusRows != 1) {
+                    throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+                }
+
+                // 活动预热
+                activityCacheService.preheat(activity, product);
+            });
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+
+            log.error("发布秒杀活动失败，原因=获取分布式锁时线程被中断，operatorId={}, activityId={}",
+                    UserContext.getUserId(), activityId, e);
+
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+
+        } catch (BusinessException e) {
+            activityCacheService.clear(activityId);
+            // 保留原有业务异常
+            throw e;
+
+        } catch (RuntimeException e) {
+            log.error("发布秒杀活动失败，operatorId={}, activityId={}, exceptionType={}, reason={}",
+                    UserContext.getUserId(),
+                    activityId,
+                    e.getClass().getSimpleName(),
+                    e.getMessage(),
+                    e);
+            activityCacheService.clear(activityId);
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
     /**
      * 请求体转活动实体，服务端默认初始化初始库存和草稿状态
      *
@@ -212,4 +355,5 @@ public class ActivityServiceImpl implements ActivityService {
         activity.setStatus(0);
         return activity;
     }
+
 }

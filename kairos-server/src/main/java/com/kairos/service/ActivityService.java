@@ -33,4 +33,6 @@ public interface ActivityService {
     Long create(ActivitySaveRequest req);
 
     void update(Long id, ActivitySaveRequest req);
+
+    void publish(Long activityId);
 }

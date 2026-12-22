@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * <p>
- *      商品管理服务实现
+ * 商品管理服务实现
  * </p>
  *
  * @author shankong
@@ -49,7 +49,7 @@ public class ProductServiceImpl implements ProductService {
         wrapper.orderByDesc(Product::getId);
         // 创建分页查询工具
         Page<Product> page = new Page<>(query.getPage(), query.getSize());
-        
+
         IPage<Product> result = productMapper.selectPage(page, wrapper);
 
         List<ProductVO> list = result.getRecords().stream()
@@ -136,7 +136,7 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
         }
         log.info("删除商品成功，operatorId={}, productId={}", UserContext.getUserId(), id);
-        
+
     }
 
     /**
@@ -152,6 +152,7 @@ public class ProductServiceImpl implements ProductService {
         product.setImageUrl(request.getImageUrl());
         product.setDescription(request.getDescription());
         product.setOriginalPrice(request.getOriginalPrice());
+        product.setAvailableStock(request.getAvailableStock());
         product.setStatus(request.getStatus());
         return product;
     }

@@ -14,13 +14,20 @@
 - 订单 15 分钟未支付自动关闭并回补库存；同一用户同一活动只允许一单。
 - 所有时间窗口、阈值、超时时间走配置，不写死。
 
+## 方案二 · 订单与库存的边界（设计 §7.1）
+
+- [ ] Task 2.2：活动必须已启用且在时间窗口内。Lua 只预扣 Redis 库存，首次 SADD 创建已购集合并设过期时刻为结束后 1 小时。区分明确未投递和确认超时，结果不明先核对，不重复回补。
+- [ ] Task 2.3：消息先按 requestId 查单，重复投递返回原结果。新请求锁定活动并校验仍已发布、未结束且 stock > 0，扣活动库存和插单同一事务。遇唯一冲突先回滚扣减，再查已有订单。商品发布时已预占，下单和支付都不再扣商品。
+- [ ] 结算与消费者并发时共用活动行锁。若先落单，结算余量已排除该单。若先结算，迟到的新请求写失败结果，不插单、不加商品、不重建 Redis。先查原订单，避免误判重复消息。
+- [ ] Task 2.6：关单与结算按活动行串行。订单号保证只关一次。事务提交后按订单号幂等补 Redis，仅在仍可售且库存键存在时执行。失败记录待重试，不能重跑 DB 加库存。已结束或下架不得重新创建键。
+
 ## Review Focus（本周）
 
 1. 同一用户并发或重复提交 → 只生成一单（Task 2.2、2.3）。
 2. 库存为 1 时多人并发 → 只有一人成功，库存不为负（Task 2.2）。
 3. MQ 重复投递 / 消费中途失败 → 不重复下单，消息可 ACK（Task 2.3）。
 4. 重复支付、已关闭订单支付 → 不重复入账、不误改状态（Task 2.5）。
-5. Redis 或 MQ 不可用 → 请求明确失败并回补库存，不出现"有订单无库存"（Task 2.2、2.7）。
+5. Redis 或 MQ 不可用 → 停止新请求，已预扣的按投递结果核对后补偿（Task 2.2、2.7）。
 
 ## 本周完成标志
 
@@ -72,8 +79,8 @@
 **Interfaces:**
 - `StockService.deduct(Long activityId, Long userId, long nowMillis) : DeductResult`
 - `DeductResult` 枚举：`SUCCESS`、`NOT_STARTED`、`ENDED`、`DUPLICATE`、`SOLD_OUT`（对应 Lua 返回码 0/1/2/3/4）
-- `StockService.rollbackDeduct(Long activityId, Long userId) : void`（库存 +1 并移出已购集合，用于 MQ 发送失败）
-- `StockService.restoreStock(Long activityId) : void`（只库存 +1，保留已购集合，用于超时关单）
+- `StockService.rollbackDeduct(Long activityId, Long userId, String requestId) : void`（库存 +1 并移出已购集合，仅用于确认未投递且仍属该请求的预扣）
+- `StockService.restoreStock(Long activityId, String orderNo) : void`（仍可售时按订单号仅补一次 Redis，保留已购集合）
 - `SeckillService.seckill(Long userId, Long activityId, String requestId) : SeckillResultVO`
 - `SeckillResultVO` 字段：`requestId`、`status`（`QUEUED` / `SUCCESS` / `FAIL`）、`orderNo`、`message`
 - Redis 键：`seckill:stock:{id}`、`seckill:bought:{id}`、`seckill:result:{requestId}`（TTL 10 分钟）
@@ -122,7 +129,7 @@
 // 1) 活动缓存不存在 → 2002，不扣库存
 // 2) 限流拒绝 → 3005，不调用扣减
 // 3) 扣减成功 + MQ 成功 → data.status == "QUEUED"，seckill:result:{requestId} == "QUEUED"
-// 4) 扣减成功 + MQ 失败 → 库存回到扣减前、已购集合不含该用户、结果键 "FAIL:系统繁忙"，返回 9001
+// 4) 扣减成功 + MQ 明确未投递 → 库存回到扣减前、已购集合不含该用户、结果键 "FAIL:系统繁忙"，返回 9001
 // 5) requestId 为空或长度 65 → 1001
 ```
 
@@ -181,7 +188,7 @@
 
 - [ ] **Step 1: 写 `OrderService` 失败测试**
 - [ ] **Step 2: 运行测试确认失败**
-- [ ] **Step 3: 实现下单**（按 `requestId` 查重 → 条件扣 DB 库存 `stock > 0` → 插订单 → 捕获唯一索引冲突返回已有订单 → 事务提交后更新结果键）
+- [ ] **Step 3: 实现下单**（按 `requestId` 查重 → 锁活动、校验状态与时间 → 条件扣活动 DB 库存 `stock > 0` → 插订单 → 唯一冲突回滚后查已有订单 → 事务提交后更新结果键）
 - [ ] **Step 4: 消费者测试**
 - [ ] **Step 5: 配置 MQ**（交换机/队列/绑定/DLX 持久化；JSON 序列化；生产者 `invoke` + `waitForConfirms(5000)`）
 - [ ] **Step 6: 提交** `feat: add async order creation via RabbitMQ`
@@ -299,7 +306,7 @@
 
 ---
 
-## Task 2.6 超时关单与库存回补（约 4–5 小时）
+## Task 2.6 超时关单与库存回补（含结算后归还商品）
 
 **Files:**
 - Modify: `config/RabbitMQConfig.java` 增加延迟队列与关单队列
@@ -311,7 +318,7 @@
 - `OrderCloseProducer.send(String orderNo) : void`（下单成功后调用）
 - `OrderService.closeTimeoutOrder(String orderNo) : boolean`
 - 延迟队列：`seckill.delay.queue`，TTL 由配置 `seckill.order.timeout-seconds` 决定（默认 900），死信到 `seckill.close.exchange` → `seckill.close.queue`
-- 关单逻辑：条件更新 `SET status=2, close_time=now WHERE order_no=? AND status=0`；影响行数为 1 才回补 DB 库存 +1 与 Redis 库存 +1；保留已购集合
+- 关单逻辑：条件更新 `SET status=2, close_time=now WHERE order_no=? AND status=0`；仅影响 1 行才归还。未结算加活动 DB，仍可售时再补 Redis；已结算只加商品可用量。
 
 **MQ 消息 JSON 示例：**
 
@@ -321,10 +328,12 @@
 ```
 
 **集成测试数据：**
-- 待支付订单 `closeTimeoutOrder` 一次 → 返回 true；订单 `status=2`、`close_time` 非空；DB 库存 +1；Redis `seckill:stock:{activityId}` +1；`seckill:bought:{activityId}` 仍包含该用户。
+- 可售期内待支付订单 `closeTimeoutOrder` 一次 → 返回 true；订单 `status=2`、`close_time` 非空；DB 库存 +1；Redis `seckill:stock:{activityId}` +1；`seckill:bought:{activityId}` 仍包含该用户。
 - 再次调用 `closeTimeoutOrder` → 返回 false，库存不再增加（只回补一次）。
 - 已支付订单调用 `closeTimeoutOrder` → 返回 false，订单保持已支付，库存不变。
 - 关单后再支付 → 4002。
+- [ ] 100 件预占 80，成交 50、待付 5、余 25。先下架后关 5 单，商品从 20 到 45 再到 50。反序先关单，活动余量变 30，结算后商品也为 50。并发跑两种操作并重复投递，断言总量相同，终态活动 stock 为 0。
+- [ ] 到期但扫描尚未执行时关单，先回活动 DB，随后结算，不增加 Redis。支付与关单并发只能一个成功。
 
 - [ ] **Step 1: 写失败测试**
 - [ ] **Step 2: 运行测试确认失败**
@@ -343,7 +352,7 @@
 - [ ] **Step 3: 异常清单**
   - 重复点击同一活动 → 3004
   - 库存抢完后继续抢 → 3003
-  - 停掉 Redis 或 RabbitMQ → 请求明确失败并回补库存（临时停服务模拟）
+  - 停掉 Redis 或 RabbitMQ → 停止新抢购，核对在途请求后补偿（临时停服务模拟）
   - 重复调用支付接口 → 不重复入账
 - [ ] **Step 4: 提交并勾选 README 进度与本文档 checkbox**
 - [ ] **Step 5: 写 3 行复盘**
@@ -353,5 +362,5 @@
 - [ ] 同一用户重复请求只生成一单
 - [ ] MQ 重复消息不重复下单；MQ 故障能感知并回补
 - [ ] 模拟支付幂等、状态校验生效
-- [ ] 超时订单自动关闭，Redis 与 DB 库存各回补一次
+- [ ] 超时订单自动关闭，按结算状态只归还一次，Redis 不复活
 - [ ] 后端测试全绿

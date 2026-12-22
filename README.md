@@ -38,7 +38,9 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 - [x] 管理端创建活动草稿，校验商品、库存和活动时间
 - [x] 管理端编辑活动草稿，按活动 ID 和草稿状态更新，同步初始库存与剩余库存
 - [x] 全局处理路径和查询参数类型错误、请求体缺失或解析失败，统一返回业务码 `1001`
-- [ ] 活动发布、下架、Redis 预热与管理端活动页面
+- [x] 商品可用库存字段、增量迁移、新增商品库存校验与分页展示字段
+- [ ] 活动发布与 Redis 预热（已实现库存条件扣减和缓存写入，待完善提交后启用、失败清理及接口测试）
+- [ ] 活动下架与管理端活动页面
 - [ ] 用户端活动列表与详情页
 - [ ] 秒杀核心链路（限流、Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 模拟支付与超时关单
@@ -153,11 +155,12 @@ npm run dev
 | POST | `/api/auth/logout` | 已完成 |
 | GET | `/api/health` | 已完成 |
 | GET | `/api/auth/me` | 已完成 |
-| GET/POST/PUT/DELETE | `/api/admin/products` | 已完成 |
+| GET/POST/PUT/DELETE | `/api/admin/products` | 基础功能已完成，新增和编辑目前必填 `availableStock`，编辑库存保护待完善 |
 | GET | `/api/admin/activities` | 已完成 |
 | POST | `/api/admin/activities` | 已完成 |
 | PUT | `/api/admin/activities/{id}` | 已完成（仅草稿） |
-| POST | `/api/admin/activities/{id}/publish`、`/offline` | 规划中 |
+| POST | `/api/admin/activities/{id}/publish` | Service 开发中，Controller 尚未接入 |
+| POST | `/api/admin/activities/{id}/offline` | 规划中 |
 | GET | `/api/seckill/activities` | 规划中 |
 | POST | `/api/seckill/{activityId}` | 规划中 |
 | GET | `/api/seckill/result` | 规划中 |

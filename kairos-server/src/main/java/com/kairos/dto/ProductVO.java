@@ -10,8 +10,8 @@ import lombok.Data;
 
 /**
  * <p>
- *      商品响应 VO
- *      用于管理端商品列表 / 详情展示
+ * 商品响应 VO
+ * 用于管理端商品列表 / 详情展示
  * </p>
  *
  * @author shankong
@@ -27,6 +27,7 @@ public class ProductVO {
     private String imageUrl;
     private String description;
     private BigDecimal originalPrice;
+    private Integer availableStock;
     private Integer status;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
@@ -42,6 +43,7 @@ public class ProductVO {
                 .imageUrl(product.getImageUrl())
                 .description(product.getDescription())
                 .originalPrice(product.getOriginalPrice())
+                .availableStock(product.getAvailableStock())
                 .status(product.getStatus())
                 .createTime(product.getCreateTime())
                 .updateTime(product.getUpdateTime())

@@ -19,6 +19,7 @@ public enum ResultCode {
     ACTIVITY_STATUS_INVALID(2003, "活动状态不允许该操作"),
     ACTIVITY_TIME_INVALID(2004, "活动时间非法"),
     ACTIVITY_STOCK_INVALID(2005, "活动库存非法"),
+    PRODUCT_OFFLINE(2006, "商品已下架"),
 
     SECKILL_NOT_STARTED(3001, "活动未开始"),
     SECKILL_ENDED(3002, "活动已结束"),

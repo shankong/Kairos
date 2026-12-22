@@ -14,7 +14,7 @@ import lombok.Data;
 
 /**
  * <p>
- *      商品实体类
+ * 商品实体类
  * </p>
  *
  * @author shankong
@@ -33,6 +33,7 @@ public class Product implements Serializable {
     private String imageUrl;
     private String description;
     private BigDecimal originalPrice;
+    private Integer availableStock;
     private Integer status;
 
     @TableField(fill = FieldFill.INSERT)
