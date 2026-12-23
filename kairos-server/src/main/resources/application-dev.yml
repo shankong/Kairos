@@ -21,6 +21,11 @@ spring:
     listener:
       simple:
         acknowledge-mode: auto
+
+  output:
+    ansi:
+      enabled: always
 jwt:
   secret: ${JWT_SECRET}
   expiration-hours: 2
+

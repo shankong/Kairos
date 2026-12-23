@@ -3,6 +3,7 @@ package com.kairos.service.impl;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -40,8 +41,6 @@ public class ActivityServiceImpl implements ActivityService {
     private SeckillActivityMapper seckillActivityMapper;
     @Resource
     private ProductMapper productMapper;
-    @Resource
-    private StringRedisTemplate redisTemplate;
     @Resource
     private RedissonClient redissonClient;
     @Resource
@@ -166,7 +165,7 @@ public class ActivityServiceImpl implements ActivityService {
         LambdaUpdateWrapper<SeckillActivity> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(SeckillActivity::getId, id)
                 .eq(SeckillActivity::getStatus, 0);
-        int rows = 0;
+        int rows;
         try {
             rows = seckillActivityMapper.update(updateActivity, wrapper);
         } catch (RuntimeException e) {
@@ -215,12 +214,13 @@ public class ActivityServiceImpl implements ActivityService {
         // 建立 Redis 锁
         RLock lock = redissonClient.getLock(lockKey);
 
+        String publishBatch = UUID.randomUUID().toString();
+
         try {
             // 尝试获取 Redis 锁
             boolean locked = lock.tryLock(0, TimeUnit.SECONDS);
             if (!locked)
                 throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
-
             // 开启数据库事务
             transactionTemplate.executeWithoutResult(status -> {
                 // 查询活动并怕判断是否存在或为草稿
@@ -273,7 +273,7 @@ public class ActivityServiceImpl implements ActivityService {
                             product.getAvailableStock(),
                             activity.getStock());
 
-                    throw new BusinessException(ResultCode.ACTIVITY_STOCK_INVALID);
+                    throw new BusinessException(ResultCode.PRODUCT_STOCK_NOT_ENOUGH);
                 }
 
                 // 预占商品库存
@@ -303,9 +303,14 @@ public class ActivityServiceImpl implements ActivityService {
                 }
 
                 // 活动预热
-                activityCacheService.preheat(activity, product);
+                activityCacheService.preheat(activity, product, publishBatch);
             });
 
+            boolean enabled = activityCacheService.setEnabled(activityId, publishBatch);
+
+            if (!enabled) {
+                throw new RuntimeException();
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
 
@@ -315,7 +320,6 @@ public class ActivityServiceImpl implements ActivityService {
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
 
         } catch (BusinessException e) {
-            activityCacheService.clear(activityId);
             // 保留原有业务异常
             throw e;
 
@@ -326,7 +330,11 @@ public class ActivityServiceImpl implements ActivityService {
                     e.getClass().getSimpleName(),
                     e.getMessage(),
                     e);
-            activityCacheService.clear(activityId);
+
+            if (activityCacheService.getPublishBatch(activityId).equals(publishBatch)) {
+                activityCacheService.clear(activityId);
+            }
+
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
         } finally {
             if (lock.isHeldByCurrentThread()) {

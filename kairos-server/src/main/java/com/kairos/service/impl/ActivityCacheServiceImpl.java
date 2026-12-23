@@ -6,7 +6,6 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -20,12 +19,12 @@ import jakarta.annotation.Resource;
 @Service
 public class ActivityCacheServiceImpl implements ActivityCacheService {
     @Resource
-    private StringRedisTemplate redisTemplate;
+    private StringRedisTemplate stringRedisTemplate;
 
     private final String REDIS_KEY = "seckill:";
 
     @Override
-    public void preheat(SeckillActivity activity, Product product) {
+    public void preheat(SeckillActivity activity, Product product, String publishBatch) {
         long activityId = activity.getId();
         String sockillActivity = REDIS_KEY + "activity:" + activityId;
         String stock = REDIS_KEY + "stock:" + activityId;
@@ -40,10 +39,10 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
         activityMap.put("endTime", String.valueOf(activity.getEndTime().atZone(zone).toInstant().toEpochMilli()));
         // 缓存保存发布后的目标状态，事务提交前禁止抢购。
         activityMap.put("status", "1");
-        activityMap.put("publishBatch", UUID.randomUUID().toString());
+        activityMap.put("publishBatch", publishBatch);
         activityMap.put("enabled", "0");
 
-        redisTemplate.opsForHash().putAll(sockillActivity, activityMap);
+        stringRedisTemplate.opsForHash().putAll(sockillActivity, activityMap);
 
         // 获取当前时间
         LocalDateTime now = LocalDateTime.now();
@@ -51,10 +50,10 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
         LocalDateTime expireTime = activity.getEndTime().plusHours(1);
         // 计算剩余存活时间
         Duration ttl = Duration.between(now, expireTime);
-        redisTemplate.expire(sockillActivity, ttl);
+        stringRedisTemplate.expire(sockillActivity, ttl);
 
-        redisTemplate.opsForValue().set(stock, String.valueOf(activity.getStock()));
-        redisTemplate.expire(stock, ttl);
+        stringRedisTemplate.opsForValue().set(stock, String.valueOf(activity.getStock()));
+        stringRedisTemplate.expire(stock, ttl);
 
     }
 
@@ -63,7 +62,26 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
         String sockillActivity = REDIS_KEY + "activity:" + activityId;
         String stock = REDIS_KEY + "stock:" + activityId;
 
-        redisTemplate.delete(sockillActivity);
-        redisTemplate.delete(stock);
+        stringRedisTemplate.delete(sockillActivity);
+        stringRedisTemplate.delete(stock);
+    }
+
+    @Override
+    public String getPublishBatch(Long activityId) {
+        String sockillActivity = REDIS_KEY + "activity:" + activityId;
+        return Objects.toString(stringRedisTemplate.opsForHash().get(sockillActivity, "publishBatch"), "");
+    }
+
+    @Override
+    public boolean setEnabled(Long activityId, String publishBatch) {
+        String sockillActivity = REDIS_KEY + "activity:" + activityId;
+
+        if (!getPublishBatch(activityId).equals(publishBatch)) {
+            return false;
+        }
+
+        stringRedisTemplate.opsForHash().put(sockillActivity, "enabled", "1");
+
+        return true;
     }
 }

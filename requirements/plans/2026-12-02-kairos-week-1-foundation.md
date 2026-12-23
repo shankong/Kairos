@@ -178,7 +178,9 @@ Task 1.4 已完成基础 CRUD。商品可用库存扩展进行中。
 - `ActivityService.update(Long id, ActivitySaveRequest req) : void`
 - `ActivityService.publish(Long activityId) : void`
 - `ActivityService.offline(Long activityId) : void`
-- `ActivityCacheService.preheat(SeckillActivity activity, Product product) : void`
+- `ActivityCacheService.preheat(SeckillActivity activity, Product product, String publishBatch) : void`
+- `ActivityCacheService.getPublishBatch(Long activityId) : String`
+- `ActivityCacheService.setEnabled(Long activityId, String publishBatch) : boolean`
 - `ActivityCacheService.clear(Long activityId) : void`
 - Redis 键：`seckill:activity:{id}` Hash、`seckill:stock:{id}` String、`seckill:bought:{id}` Set；TTL 到活动结束后 1 小时
 - 活动 Hash 字段：`productId`、`productName`、`imageUrl`、`seckillPrice`、`startTime`、`endTime`（epoch 毫秒）、`status`，增加发布批次与是否启用标记，提交前不可抢
@@ -273,6 +275,8 @@ mockMvc.perform(post("/api/admin/activities")
 - [ ] **Step 1: 写失败测试**（上述 1–7）
 - [ ] **Step 2: 运行测试确认失败**
 - [ ] **Step 3: 实现活动 CRUD 与预热**
+  - [x] 发布时生成批次号，预热写入同一批次，事务提交后核对批次并尝试启用缓存。
+  - [ ] 原子校验批次再启用或清理。仅在确认回滚后清理，提交后启用失败需重试。
   - [x] 管理端活动分页查询，支持商品 ID 和状态筛选，批量查询关联商品，接口测试通过。
   - [x] 创建活动草稿，校验商品存在、时间与库存，写入初始库存并返回活动 ID。
   - [x] 实现 `PUT /api/admin/activities/{id}`，仅允许编辑草稿，更新时校验活动 ID 与草稿状态，同步初始库存和剩余库存。
