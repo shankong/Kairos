@@ -40,8 +40,9 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 - [x] 全局处理路径和查询参数类型错误、请求体缺失或解析失败，统一返回业务码 `1001`
 - [x] 商品可用库存字段、增量迁移、新增商品库存校验与分页展示字段
 - [x] 活动预热写入发布批次，事务提交后按批次尝试启用 Redis 缓存
-- [ ] 活动发布仍需区分回滚清理与提交后重试，完善批次原子校验及接口测试
-- [ ] 活动下架与管理端活动页面
+- [x] 管理端发布活动，预占商品库存，预热失败回滚，提交后重试启用缓存
+- [x] 管理端手动下架，按活动数据库余量归还库存，提交后清理缓存
+- [ ] 缓存批次原子校验、重试耗尽后的补偿、到期自动结算与管理端活动页面
 - [ ] 用户端活动列表与详情页
 - [ ] 秒杀核心链路（限流、Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 模拟支付与超时关单
@@ -160,8 +161,8 @@ npm run dev
 | GET | `/api/admin/activities` | 已完成 |
 | POST | `/api/admin/activities` | 已完成 |
 | PUT | `/api/admin/activities/{id}` | 已完成（仅草稿） |
-| POST | `/api/admin/activities/{id}/publish` | Service 已接入缓存启用，异常恢复和 Controller 待完成 |
-| POST | `/api/admin/activities/{id}/offline` | 规划中 |
+| POST | `/api/admin/activities/{id}/publish` | 已接入，含提交后启用重试 |
+| POST | `/api/admin/activities/{id}/offline` | 已接入，仅已发布活动可手动下架 |
 | GET | `/api/seckill/activities` | 规划中 |
 | POST | `/api/seckill/{activityId}` | 规划中 |
 | GET | `/api/seckill/result` | 规划中 |

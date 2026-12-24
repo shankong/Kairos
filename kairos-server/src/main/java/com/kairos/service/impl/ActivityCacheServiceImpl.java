@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -62,8 +63,7 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
         String sockillActivity = REDIS_KEY + "activity:" + activityId;
         String stock = REDIS_KEY + "stock:" + activityId;
 
-        stringRedisTemplate.delete(sockillActivity);
-        stringRedisTemplate.delete(stock);
+        stringRedisTemplate.delete(List.of(sockillActivity, stock));
     }
 
     @Override

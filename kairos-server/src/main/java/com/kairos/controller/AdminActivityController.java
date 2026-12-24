@@ -62,4 +62,20 @@ public class AdminActivityController {
         activityService.update(id, req);
         return Result.ok();
     }
+
+    @PostMapping("/{id}/publish")
+    public Result<Void> publish(@PathVariable Long id) {
+
+        activityService.publish(id);
+
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/offline")
+    public Result<Void> offline(@PathVariable Long id) {
+
+        activityService.offline(id);
+
+        return Result.ok();
+    }
 }

@@ -35,4 +35,6 @@ public interface ActivityService {
     void update(Long id, ActivitySaveRequest req);
 
     void publish(Long activityId);
+
+    void offline(Long activityId);
 }

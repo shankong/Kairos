@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -216,6 +216,8 @@ public class ActivityServiceImpl implements ActivityService {
 
         String publishBatch = UUID.randomUUID().toString();
 
+        boolean committed = false;
+
         try {
             // 尝试获取 Redis 锁
             boolean locked = lock.tryLock(0, TimeUnit.SECONDS);
@@ -224,7 +226,7 @@ public class ActivityServiceImpl implements ActivityService {
             // 开启数据库事务
             transactionTemplate.executeWithoutResult(status -> {
                 // 查询活动并怕判断是否存在或为草稿
-                SeckillActivity activity = seckillActivityMapper.selectById(activityId);
+                SeckillActivity activity = selectActivityForUpdate(activityId);
                 if (activity == null) {
                     throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
                 }
@@ -288,7 +290,7 @@ public class ActivityServiceImpl implements ActivityService {
                     log.warn("商品库存预占失败，activityId={}, productId={}, requestedStock={}",
                             activityId, activity.getProductId(), activity.getStock());
 
-                    throw new BusinessException(ResultCode.ACTIVITY_STOCK_INVALID);
+                    throw new BusinessException(ResultCode.PRODUCT_STOCK_NOT_ENOUGH);
                 }
 
                 // 条件更新活动状态
@@ -306,11 +308,17 @@ public class ActivityServiceImpl implements ActivityService {
                 activityCacheService.preheat(activity, product, publishBatch);
             });
 
-            boolean enabled = activityCacheService.setEnabled(activityId, publishBatch);
+            committed = true;
+
+            boolean enabled = enableWithRetry(activityId, publishBatch);
 
             if (!enabled) {
-                throw new RuntimeException();
+                log.error("数据库已提交，但活动缓存启用失败，activityId={}, publishBatch={}",
+                        activityId, publishBatch);
+
+                throw new BusinessException(ResultCode.SYSTEM_ERROR);
             }
+
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
 
@@ -331,11 +339,96 @@ public class ActivityServiceImpl implements ActivityService {
                     e.getMessage(),
                     e);
 
-            if (activityCacheService.getPublishBatch(activityId).equals(publishBatch)) {
+            if (!committed && activityCacheService.getPublishBatch(activityId).equals(publishBatch)) {
                 activityCacheService.clear(activityId);
             }
 
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
+    @Override
+    public void offline(Long activityId) {
+        // 命名 Redis 锁
+        String lockKey = "lockKey:activity:" + activityId;
+        // 建立 Redis 锁
+        RLock lock = redissonClient.getLock(lockKey);
+
+        try {
+            // 尝试获取锁
+            boolean locked = lock.tryLock(0, TimeUnit.SECONDS);
+            if (!locked)
+                throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+
+            // 开启数据库事务
+            transactionTemplate.executeWithoutResult(status -> {
+
+                // 先锁定活动，再读取用于结算的剩余库存。
+                SeckillActivity activity = selectActivityForUpdate(activityId);
+                if (activity == null) {
+                    throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
+                }
+                if (activity.getStatus() != 1) {
+                    log.warn("下架秒杀活动失败，原因=活动非发布状态，operatorId={}, activityId={}, status={}",
+                            UserContext.getUserId(),
+                            activityId,
+                            activity.getStatus());
+
+                    throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+                }
+
+                // 查询商品是否存在
+                Product product = productMapper.selectById(activity.getProductId());
+                if (product == null) {
+                    throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
+                }
+
+                // 归还活动库存
+                if (activity.getStock() != null && activity.getStock() > 0) {
+                    LambdaUpdateWrapper<Product> stockWrapper = new LambdaUpdateWrapper<>();
+                    stockWrapper
+                            .eq(Product::getId, activity.getProductId())
+                            .setIncrBy(Product::getAvailableStock, activity.getStock());
+                    int stockRows = productMapper.update(null, stockWrapper);
+                    if (stockRows != 1) {
+                        throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
+                    }
+                }
+
+                // 清理活动库存，并且状态设置为 3
+                LambdaUpdateWrapper<SeckillActivity> activityWrapper = new LambdaUpdateWrapper<>();
+                activityWrapper
+                        .eq(SeckillActivity::getId, activityId)
+                        .eq(SeckillActivity::getStatus, 1)
+                        .set(SeckillActivity::getStatus, 3)
+                        .set(SeckillActivity::getStock, 0);
+                int statusRows = seckillActivityMapper.update(null, activityWrapper);
+                if (statusRows != 1) {
+                    throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
+                }
+
+            });
+
+            boolean cleared = redisClear(activityId);
+            if (!cleared) {
+                log.error("数据库已提交，但活动缓存清理失败，activityId={}",
+                        activityId);
+
+                throw new BusinessException(ResultCode.SYSTEM_ERROR);
+            }
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+
+            log.error("下架秒杀活动失败，原因=获取分布式锁时线程被中断，operatorId={}, activityId={}",
+                    UserContext.getUserId(), activityId, e);
+
+            throw new BusinessException(ResultCode.SYSTEM_ERROR);
+
         } finally {
             if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
@@ -362,6 +455,80 @@ public class ActivityServiceImpl implements ActivityService {
         activity.setEndTime(req.getEndTime());
         activity.setStatus(0);
         return activity;
+    }
+
+    // 必须在事务内调用，行锁一直持有到提交或回滚。
+    private SeckillActivity selectActivityForUpdate(Long activityId) {
+        return seckillActivityMapper.selectOne(new LambdaQueryWrapper<SeckillActivity>()
+                .eq(SeckillActivity::getId, activityId)
+                .last("FOR UPDATE"));
+    }
+
+    private boolean enableWithRetry(Long activityId, String publishBatch) {
+
+        // 最多调用三次
+        for (int i = 1; i <= 3; i++) {
+            try {
+
+                // 调用 setEnabled
+                boolean enabled = activityCacheService
+                        .setEnabled(activityId, publishBatch);
+
+                // 成功直接返回 true
+                if (enabled) {
+                    return true;
+                }
+
+                // 批次不匹配或缓存不存在
+                return false;
+
+            } catch (DataAccessException e) {
+                log.warn("缓存启用失败，activityId={}，第{}次尝试",
+                        activityId, i, e);
+
+                if (i < 3) {
+                    try {
+
+                        // 等 200ms 重试
+                        Thread.sleep(200);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+            }
+        }
+
+        // 三次均失败返回 false
+        return false;
+    }
+
+    private boolean redisClear(Long activityId) {
+
+        // 最多调用三次
+        for (int i = 1; i <= 3; i++) {
+            try {
+                activityCacheService.clear(activityId);
+                return true;
+            } catch (DataAccessException e) {
+                log.warn("缓存清除失败，activityId={}，第{}次尝试",
+                        activityId, i, e);
+
+                if (i < 3) {
+                    try {
+
+                        // 等 200ms 重试
+                        Thread.sleep(200);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+            }
+        }
+
+        // 三次均失败返回 false
+        return false;
     }
 
 }

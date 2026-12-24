@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +42,29 @@ class AdminActivityControllerTest {
         ReflectionTestUtils.setField(controller, "activityService", service);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @Test
+    void publishReturnsEmptySuccess() throws Exception {
+        mvc.perform(post(PATH + "/20/publish"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+        verify(service).publish(20L);
+    }
+
+    @Test
+    void publishPreservesStockError() throws Exception {
+        doThrow(new BusinessException(ResultCode.PRODUCT_STOCK_NOT_ENOUGH)).when(service).publish(20L);
+        mvc.perform(post(PATH + "/20/publish"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(2007));
+    }
+
+    @Test
+    void publishRejectsInvalidId() throws Exception {
+        mvc.perform(post(PATH + "/abc/publish")).andExpect(jsonPath("$.code").value(1001));
+        verifyNoInteractions(service);
     }
 
     @Test
