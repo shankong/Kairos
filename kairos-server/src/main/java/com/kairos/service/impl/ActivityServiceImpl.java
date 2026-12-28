@@ -72,7 +72,7 @@ public class ActivityServiceImpl implements ActivityService {
                     result.getSize());
         }
 
-        // 4. 提取商品并去重
+        // 4. 提取当前页的商品 ID 并去重
         List<Long> productIds = activities.stream()
                 .map(SeckillActivity::getProductId)
                 .distinct() // 去重
@@ -81,7 +81,7 @@ public class ActivityServiceImpl implements ActivityService {
         // 5. 批量查询相关商品
         List<Product> products = productMapper.selectByIds(productIds);
 
-        // 6. 构建商品 Id 与商品对象得映射
+        // 6. 构建商品 ID 与商品对象的映射
         Map<Long, Product> productMap = products.stream()
                 // Collectors.toMap: 将 Stream 中的元素收集成 Map
                 .collect(Collectors.toMap(
@@ -144,7 +144,7 @@ public class ActivityServiceImpl implements ActivityService {
         // 1. 查询参数是否合法
         req.validateBusinessRules();
 
-        // 2. 查询活动并怕判断是否存在或为草稿
+        // 2. 判断活动是否存在且处于草稿状态
         SeckillActivity activity = seckillActivityMapper.selectById(id);
         if (activity == null) {
             throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
@@ -161,7 +161,7 @@ public class ActivityServiceImpl implements ActivityService {
         // 4. 构建更新实体
         SeckillActivity updateActivity = toEntity(req, id);
 
-        // 5. 更新数据库
+        // 5. 更新时再次判断草稿状态，防止覆盖刚发布的活动
         LambdaUpdateWrapper<SeckillActivity> wrapper = new LambdaUpdateWrapper<>();
         wrapper.eq(SeckillActivity::getId, id)
                 .eq(SeckillActivity::getStatus, 0);
@@ -209,23 +209,24 @@ public class ActivityServiceImpl implements ActivityService {
 
     @Override
     public void publish(Long activityId) {
-        // 命名 Redis 锁
+        // 1. 发布和下架共用同一把活动锁
         String lockKey = "lockKey:activity:" + activityId;
         // 建立 Redis 锁
         RLock lock = redissonClient.getLock(lockKey);
 
+        // 2. 每次发布生成一个批次号，预热、启用和异常清理时使用同一个批次号
         String publishBatch = UUID.randomUUID().toString();
 
         boolean committed = false;
 
         try {
-            // 尝试获取 Redis 锁
+            // 3. 尝试获取锁，已有其他请求操作该活动时直接返回失败
             boolean locked = lock.tryLock(0, TimeUnit.SECONDS);
             if (!locked)
                 throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
-            // 开启数据库事务
+            // 4. 商品库存预占和活动状态修改放在同一个事务中
             transactionTemplate.executeWithoutResult(status -> {
-                // 查询活动并怕判断是否存在或为草稿
+                // 锁定活动记录，判断活动是否存在且处于草稿状态
                 SeckillActivity activity = selectActivityForUpdate(activityId);
                 if (activity == null) {
                     throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
@@ -278,7 +279,7 @@ public class ActivityServiceImpl implements ActivityService {
                     throw new BusinessException(ResultCode.PRODUCT_STOCK_NOT_ENOUGH);
                 }
 
-                // 预占商品库存
+                // 不同活动可能同时使用同一商品，扣减时再次判断上架状态和可用库存
                 LambdaUpdateWrapper<Product> stockWrapper = new LambdaUpdateWrapper<>();
                 stockWrapper
                         .eq(Product::getId, activity.getProductId())
@@ -304,10 +305,11 @@ public class ActivityServiceImpl implements ActivityService {
                     throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
                 }
 
-                // 活动预热
+                // 先写入未启用的缓存，预热抛出异常时回滚数据库事务
                 activityCacheService.preheat(activity, product, publishBatch);
             });
 
+            // 5. 数据库已提交，后续只重试启用缓存，不能再次扣减商品库存
             committed = true;
 
             boolean enabled = enableWithRetry(activityId, publishBatch);
@@ -339,8 +341,18 @@ public class ActivityServiceImpl implements ActivityService {
                     e.getMessage(),
                     e);
 
-            if (!committed && activityCacheService.getPublishBatch(activityId).equals(publishBatch)) {
-                activityCacheService.clear(activityId);
+            // MySQL 回滚不会撤销 Redis 写入，清理前先核对本次发布的批次号
+            if (!committed) {
+                try {
+                    // 清理本次发布产生的缓存
+                    activityCacheService.clearIfBatchMatches(
+                            activityId, publishBatch);
+
+                } catch (Exception ex) {
+                    // 记录缓存清理异常，避免影响原有异常处理
+                    log.error("活动发布失败后清理缓存异常，activityId={}, publishBatch={}",
+                            activityId, publishBatch, ex);
+                }
             }
 
             throw new BusinessException(ResultCode.SYSTEM_ERROR);
@@ -353,7 +365,7 @@ public class ActivityServiceImpl implements ActivityService {
 
     @Override
     public void offline(Long activityId) {
-        // 命名 Redis 锁
+        // 1. 按活动 ID 获取与发布时相同的分布式锁
         String lockKey = "lockKey:activity:" + activityId;
         // 建立 Redis 锁
         RLock lock = redissonClient.getLock(lockKey);
@@ -364,10 +376,10 @@ public class ActivityServiceImpl implements ActivityService {
             if (!locked)
                 throw new BusinessException(ResultCode.ACTIVITY_STATUS_INVALID);
 
-            // 开启数据库事务
+            // 2. 在同一个事务中归还商品库存并修改活动状态
             transactionTemplate.executeWithoutResult(status -> {
 
-                // 先锁定活动，再读取用于结算的剩余库存。
+                // 锁定活动记录后再读取余量，防止结算期间其他事务修改活动库存
                 SeckillActivity activity = selectActivityForUpdate(activityId);
                 if (activity == null) {
                     throw new BusinessException(ResultCode.ACTIVITY_NOT_FOUND);
@@ -387,7 +399,7 @@ public class ActivityServiceImpl implements ActivityService {
                     throw new BusinessException(ResultCode.PRODUCT_NOT_FOUND);
                 }
 
-                // 归还活动库存
+                // 只归还数据库中的活动剩余库存，已售罄时跳过商品库存更新
                 if (activity.getStock() != null && activity.getStock() > 0) {
                     LambdaUpdateWrapper<Product> stockWrapper = new LambdaUpdateWrapper<>();
                     stockWrapper
@@ -399,7 +411,7 @@ public class ActivityServiceImpl implements ActivityService {
                     }
                 }
 
-                // 清理活动库存，并且状态设置为 3
+                // 将已发布（1）改为已下架（3），清零剩余库存，保留初始库存
                 LambdaUpdateWrapper<SeckillActivity> activityWrapper = new LambdaUpdateWrapper<>();
                 activityWrapper
                         .eq(SeckillActivity::getId, activityId)
@@ -413,6 +425,7 @@ public class ActivityServiceImpl implements ActivityService {
 
             });
 
+            // 3. 事务提交后再清理 Redis，清理失败时只重试删除缓存
             boolean cleared = redisClear(activityId);
             if (!cleared) {
                 log.error("数据库已提交，但活动缓存清理失败，activityId={}",
@@ -440,6 +453,7 @@ public class ActivityServiceImpl implements ActivityService {
      * 请求体转活动实体，服务端默认初始化初始库存和草稿状态
      *
      * @param req 活动请求体
+     * @param id  活动 ID，创建草稿时传 null
      * @return SeckillActivity 活动实体
      */
     private SeckillActivity toEntity(ActivitySaveRequest req, Long id) {
@@ -464,6 +478,13 @@ public class ActivityServiceImpl implements ActivityService {
                 .last("FOR UPDATE"));
     }
 
+    /**
+     * 启用活动缓存，数据访问异常时最多尝试 3 次
+     *
+     * @param activityId   活动 ID
+     * @param publishBatch 本次发布的批次号
+     * @return 启用成功返回 true，批次不匹配、重试耗尽或等待中断时返回 false
+     */
     private boolean enableWithRetry(Long activityId, String publishBatch) {
 
         // 最多调用三次
@@ -503,6 +524,12 @@ public class ActivityServiceImpl implements ActivityService {
         return false;
     }
 
+    /**
+     * 清理活动缓存，数据访问异常时最多尝试 3 次
+     *
+     * @param activityId 活动 ID
+     * @return 清理成功返回 true，重试耗尽或等待中断时返回 false
+     */
     private boolean redisClear(Long activityId) {
 
         // 最多调用三次

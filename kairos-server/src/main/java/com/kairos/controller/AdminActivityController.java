@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 /**
  * <p>
  * 管理端活动接口
- * 提供活动的增删改查，需要管理员权限
+ * 提供活动分页查询、草稿创建与编辑、发布和下架，需要管理员权限
  * </p>
  *
  * @author shankong
@@ -51,18 +51,37 @@ public class AdminActivityController {
         return Result.ok(pageResult);
     }
 
+    /**
+     * 创建活动草稿
+     *
+     * @param req 新增活动请求体（JSON）
+     * @return 新建活动的 ID
+     */
     @PostMapping
     public Result<Long> create(@Valid @RequestBody ActivitySaveRequest req) {
         Long result = activityService.create(req);
         return Result.ok(result);
     }
 
+    /**
+     * 编辑活动草稿
+     *
+     * @param id  要编辑的活动 ID
+     * @param req 修改后的活动数据
+     * @return 统一的 Result
+     */
     @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id, @Valid @RequestBody ActivitySaveRequest req) {
         activityService.update(id, req);
         return Result.ok();
     }
 
+    /**
+     * 发布秒杀活动
+     *
+     * @param id 要发布的活动 ID
+     * @return 统一的 Result
+     */
     @PostMapping("/{id}/publish")
     public Result<Void> publish(@PathVariable Long id) {
 
@@ -71,6 +90,12 @@ public class AdminActivityController {
         return Result.ok();
     }
 
+    /**
+     * 下架秒杀活动
+     *
+     * @param id 要下架的活动 ID
+     * @return 统一的 Result
+     */
     @PostMapping("/{id}/offline")
     public Result<Void> offline(@PathVariable Long id) {
 

@@ -25,16 +25,32 @@ public interface ActivityService {
     PageResult<ActivityVO> page(PageQuery query, Long productId, Integer status);
 
     /**
-     * 创建活动
+     * 创建活动草稿，暂不占用商品库存
      *
      * @param req 传入的活动数据
      * @return 新创建的活动 ID
      */
     Long create(ActivitySaveRequest req);
 
+    /**
+     * 编辑活动草稿，同步修改初始库存和剩余库存
+     *
+     * @param id  活动 ID
+     * @param req 修改后的活动数据
+     */
     void update(Long id, ActivitySaveRequest req);
 
+    /**
+     * 发布活动，预占商品库存并预热 Redis，事务提交后启用缓存
+     *
+     * @param activityId 活动 ID
+     */
     void publish(Long activityId);
 
+    /**
+     * 手动下架已发布的活动，归还剩余库存并清理缓存
+     *
+     * @param activityId 活动 ID
+     */
     void offline(Long activityId);
 }

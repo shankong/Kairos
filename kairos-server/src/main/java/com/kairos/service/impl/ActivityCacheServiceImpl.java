@@ -17,6 +17,9 @@ import com.kairos.service.ActivityCacheService;
 
 import jakarta.annotation.Resource;
 
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+
 @Service
 public class ActivityCacheServiceImpl implements ActivityCacheService {
     @Resource
@@ -24,12 +27,29 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
 
     private final String REDIS_KEY = "seckill:";
 
+    private static final DefaultRedisScript<Long> ENABLE_SCRIPT;
+    static {
+        ENABLE_SCRIPT = new DefaultRedisScript<>();
+        ENABLE_SCRIPT.setLocation(
+                new ClassPathResource("lua/enable_activity.lua"));
+        ENABLE_SCRIPT.setResultType(Long.class);
+    }
+
+    private static final DefaultRedisScript<Long> CLEAR_SCRIPT;
+    static {
+        CLEAR_SCRIPT = new DefaultRedisScript<>();
+        CLEAR_SCRIPT.setLocation(
+                new ClassPathResource("lua/clear_activity.lua"));
+        CLEAR_SCRIPT.setResultType(Long.class);
+    }
+
     @Override
     public void preheat(SeckillActivity activity, Product product, String publishBatch) {
         long activityId = activity.getId();
-        String sockillActivity = REDIS_KEY + "activity:" + activityId;
+        String seckillActivity = REDIS_KEY + "activity:" + activityId;
         String stock = REDIS_KEY + "stock:" + activityId;
 
+        // 1. 组装活动信息，开始和结束时间按北京时间转为毫秒时间戳
         ZoneId zone = ZoneId.of("Asia/Shanghai");
         Map<String, String> activityMap = new HashMap<>();
         activityMap.put("productId", activity.getProductId().toString());
@@ -38,21 +58,22 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
         activityMap.put("seckillPrice", activity.getSeckillPrice().toPlainString());
         activityMap.put("startTime", String.valueOf(activity.getStartTime().atZone(zone).toInstant().toEpochMilli()));
         activityMap.put("endTime", String.valueOf(activity.getEndTime().atZone(zone).toInstant().toEpochMilli()));
-        // 缓存保存发布后的目标状态，事务提交前禁止抢购。
+        // 2. status 表示发布后的活动状态，事务提交前先将 enabled 设为 0
         activityMap.put("status", "1");
         activityMap.put("publishBatch", publishBatch);
         activityMap.put("enabled", "0");
 
-        stringRedisTemplate.opsForHash().putAll(sockillActivity, activityMap);
+        stringRedisTemplate.opsForHash().putAll(seckillActivity, activityMap);
 
-        // 获取当前时间
+        // 3. 活动信息和库存保留到活动结束后 1 小时
         LocalDateTime now = LocalDateTime.now();
         // 计算缓存过期时间
         LocalDateTime expireTime = activity.getEndTime().plusHours(1);
         // 计算剩余存活时间
         Duration ttl = Duration.between(now, expireTime);
-        stringRedisTemplate.expire(sockillActivity, ttl);
+        stringRedisTemplate.expire(seckillActivity, ttl);
 
+        // 4. 单独保存活动余量，方便抢购时扣减库存
         stringRedisTemplate.opsForValue().set(stock, String.valueOf(activity.getStock()));
         stringRedisTemplate.expire(stock, ttl);
 
@@ -60,28 +81,43 @@ public class ActivityCacheServiceImpl implements ActivityCacheService {
 
     @Override
     public void clear(Long activityId) {
-        String sockillActivity = REDIS_KEY + "activity:" + activityId;
+        String seckillActivity = REDIS_KEY + "activity:" + activityId;
         String stock = REDIS_KEY + "stock:" + activityId;
 
-        stringRedisTemplate.delete(List.of(sockillActivity, stock));
+        stringRedisTemplate.delete(List.of(seckillActivity, stock));
+    }
+
+    @Override
+    public boolean clearIfBatchMatches(Long activityId, String publishBatch) {
+        String seckillActivity = REDIS_KEY + "activity:" + activityId;
+        String stock = REDIS_KEY + "stock:" + activityId;
+
+        Long result = stringRedisTemplate.execute(
+                CLEAR_SCRIPT,
+                List.of(seckillActivity, stock),
+                publishBatch);
+
+        return result != null && result == 1;
     }
 
     @Override
     public String getPublishBatch(Long activityId) {
-        String sockillActivity = REDIS_KEY + "activity:" + activityId;
-        return Objects.toString(stringRedisTemplate.opsForHash().get(sockillActivity, "publishBatch"), "");
+        String seckillActivity = REDIS_KEY + "activity:" + activityId;
+        return Objects.toString(stringRedisTemplate.opsForHash().get(seckillActivity, "publishBatch"), "");
     }
 
     @Override
     public boolean setEnabled(Long activityId, String publishBatch) {
-        String sockillActivity = REDIS_KEY + "activity:" + activityId;
+        // 1. 拼接活动信息 Key
+        String activityKey = REDIS_KEY + "activity:" + activityId;
 
-        if (!getPublishBatch(activityId).equals(publishBatch)) {
-            return false;
-        }
+        // 2. 执行 Lua 脚本
+        Long result = stringRedisTemplate.execute(
+                ENABLE_SCRIPT,
+                List.of(activityKey),
+                publishBatch);
 
-        stringRedisTemplate.opsForHash().put(sockillActivity, "enabled", "1");
-
-        return true;
+        // 3. 判断是否启用成功
+        return result != null && result == 1;
     }
 }
