@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -522,6 +524,41 @@ public class ActivityServiceImpl implements ActivityService {
 
         // 三次均失败返回 false
         return false;
+    }
+
+    private void clearIfBatchMatchesWithRetry(Long activityId, String publishBatch) {
+        // 最多调用三次
+        for (int i = 1; i <= 3; i++) {
+            try {
+
+                // 调用 clearIfBatchMatches
+                activityCacheService.clearIfBatchMatches(activityId, publishBatch);
+
+                // 删除成功、批次不匹配或缓存不存在，均无需重试
+                return;
+
+            } catch (RedisConnectionFailureException | QueryTimeoutException e) {
+                if (i < 3) {
+                    try {
+                        log.warn("缓存清理失败，activityId={}，第{}次尝试",
+                        activityId, i, e);
+
+                        // 等 200ms 重试
+                        Thread.sleep(200);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                } else {
+                    log.error("缓存清理失败，activityId={}，publishBatch={}", activityId, publishBatch, e);
+                    return;
+                }
+
+            } catch (DataAccessException e) {
+                log.error("缓存清理失败，activityId={}，publishBatch={}", activityId, publishBatch, e);
+                return;
+            }
+        }
     }
 
     /**
