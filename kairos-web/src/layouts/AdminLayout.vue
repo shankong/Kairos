@@ -2,7 +2,7 @@
   import { computed } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { logout } from '@/api/auth'
+  import { logout } from '@/modules/auth/api'
   import { useUserStore } from '@/stores/user'
 
   const route = useRoute()

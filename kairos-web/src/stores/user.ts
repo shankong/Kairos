@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
-import type { LoginResponse } from '@/api/auth';
+import type { LoginResponse } from '@/modules/auth/types';
 
 const TOKEN_KEY = 'kairos-token';
 const USER_KEY = 'kairos-user';

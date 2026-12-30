@@ -1,14 +1,14 @@
 package com.kairos.interceptor;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import com.kairos.common.BusinessException;
-import com.kairos.common.ResultCode;
-import com.kairos.context.UserContext;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import com.kairos.common.context.UserContext;
+import com.kairos.common.exception.BusinessException;
+import com.kairos.common.result.ResultCode;
 
 /**
  * <p>

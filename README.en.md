@@ -1,36 +1,21 @@
 # Kairos
 
-#### Description
-Kairos（刻时）· Spring Boot 3 + Vue 3 限时抢购平台，开发中：Redis Lua 防超卖、RabbitMQ 异步下单、支付宝沙箱支付。
+[中文](README.md) · [Documentation](docs/README.md) · [HTTP API](docs/api/README.md)
 
-#### Software Architecture
-Software architecture description
+Kairos is a flash-sale platform built with Java 21, Spring Boot, MySQL, Redis and Vue 3. The backend supports authentication, product management, activity drafts, stock reservation on publication and manual withdrawal. The web app currently provides admin login and product management. Customer checkout, asynchronous orders, payment and automatic settlement are planned.
 
-#### Installation
+## Local development
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+Use JDK 21, Maven 3.9+, Node.js 22.18+ or 24.12+, MySQL 8 and Redis 7. Follow the [setup guide](docs/guides/development.md) to configure a local `.env` from `.env.example`. The root Compose file supplies RabbitMQ only.
 
-#### Instructions
+**The development schema selects `kairos_db` and drops five tables.** Only initialize a disposable, empty instance. Review the [migration guide](docs/guides/deployment.md) before working with existing data.
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+Run `mvn spring-boot:run` inside `kairos-server/`. In a second terminal, run `npm ci` and `npm run dev` inside `kairos-web/`. Check `GET /api/health` on port 8080.
 
-#### Contribution
+## Verification
 
-1.  Fork the repository
-2.  Create Feat_xxx branch
-3.  Commit your code
-4.  Create Pull Request
+- Backend unit tests use `mvn test`. For integration tests, prepare [isolated services](docs/guides/testing.md) before `mvn verify`.
+- Frontend checks use `npm run type-check` and `npm run build`.
+- `labs/` contains independent exercises. Local scratch work under `labs/playground/` is ignored.
 
-
-#### Gitee Feature
-
-1.  You can use Readme\_XXX.md to support different languages, such as Readme\_en.md, Readme\_zh.md
-2.  Gitee blog [blog.gitee.com](https://blog.gitee.com)
-3.  Explore open source project [https://gitee.com/explore](https://gitee.com/explore)
-4.  The most valuable open source project [GVP](https://gitee.com/gvp)
-5.  The manual of Gitee [https://gitee.com/help](https://gitee.com/help)
-6.  The most popular members  [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+See the [design](docs/design/2026-12-02-kairos-design.md), [roadmap](docs/plans/2026-12-02-kairos-plan-overview.md) and [decisions](docs/decisions/002-redis-lua.md) for design goals and their current limits.

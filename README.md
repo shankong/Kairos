@@ -2,7 +2,9 @@
 
 > 恰逢其时。
 
-Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"再写一个商城"，而是跑通高并发场景下几个绕不开的问题：库存超卖、重复下单、峰值流量、支付幂等，以及 Redis 与数据库之间的一致性。这一版定位是"小麻雀五脏俱全"：先跑通、能上线，同时把支付渠道等扩展点用接口留好。
+[English](README.en.md) · [文档导航](docs/README.md) · [开发指南](docs/guides/development.md) · [已接入接口](docs/api/README.md)
+
+Kairos 是一个 Java 21 与 Vue 3 的限时抢购平台。现阶段可以创建商品、配置活动草稿、发布活动并手动下架。系统在发布时预占商品库存，在下架时归还未售余量。
 
 > **项目状态：开发中。** 秒杀核心链路尚未完成，当前进度见「开发状态」。
 
@@ -10,7 +12,7 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 
 | 层 | 技术 |
 |----|------|
-| 后端 | Spring Boot 3.5.16、MyBatis-Plus 3.5.19、MySQL 8、Redis 7、RabbitMQ、JJWT、spring-security-crypto |
+| 后端 | Java 21 LTS、Spring Boot 3.5.16、MyBatis-Plus 3.5.19、MySQL 8、Redis 7、RabbitMQ、JJWT、spring-security-crypto |
 | 前端 | Vue 3.5、TypeScript 6、Vite 8、Element-Plus、Pinia、Vue Router、Axios |
 | 部署 | Docker Compose、Nginx、单台云服务器（规划中） |
 
@@ -25,6 +27,8 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 > 以上是设计目标；秒杀与支付链路仍在实现中。
 
 ## 开发状态
+
+- [x] 前后端按业务模块组织，后端统一使用 Java 21，单元测试、集成测试和学习实验分开执行。参见[文件迁移对照](docs/guides/file-map.md)。
 
 - [x] 数据库设计与五张核心表
 - [x] 用户注册、BCrypt 密码加密、JWT 鉴权基础
@@ -42,7 +46,7 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 - [x] 活动预热写入发布批次，Lua 原子校验批次并启用缓存或清理本次发布的残留数据
 - [x] 管理端发布活动，预占商品库存，预热失败回滚，提交后重试启用缓存
 - [x] 管理端手动下架，按活动数据库余量归还库存，提交后清理缓存
-- [ ] 事务结果不明时核对提交状态、清理失败重试、重试耗尽后的补偿、到期自动结算与管理端活动页面
+- [ ] 事务结果不明时核对提交状态、接入已有的按批次清理重试方法、重试耗尽后的补偿、到期自动结算与管理端活动页面
 - [ ] 用户端活动列表与详情页
 - [ ] 秒杀核心链路（限流、Lua 扣库存、RabbitMQ 异步下单）
 - [ ] 模拟支付与超时关单
@@ -50,105 +54,36 @@ Kairos 是一个前后端分离的限时抢购（秒杀）系统。目标不是"
 
 ## 目录结构
 
-```text
-kairos/
-├── kairos-server/          # Spring Boot 后端
-│   └── src/main/java/com/kairos/
-│       ├── common/         # 统一响应、错误码、全局异常
-│       ├── config/         # MyBatis-Plus、密码、Web、自动填充
-│       ├── context/        # UserContext（ThreadLocal）
-│       ├── controller/     # 接口
-│       ├── dto/            # 请求 / 响应对象
-│       ├── entity/         # 五张表的实体
-│       ├── interceptor/    # JWT / 管理员拦截器
-│       ├── mapper/         # MyBatis-Plus Mapper
-│       └── service/        # 业务逻辑
-├── kairos-web/             # Vue 3 + TypeScript 前端
-├── mysql/init/             # 数据库初始化脚本
-├── requirements/           # 开发需求（specs 设计文档 / plans 开发计划）
-├── docker-compose.yml      # 本地 RabbitMQ
-├── .env.example            # 环境变量模板
-├── CLAUDE.md               # AI 协作规则
-└── README.md               # 项目说明
-```
+| 目录 | 作用 |
+| --- | --- |
+| `kairos-server/` | Java 单体应用，按业务模块分包 |
+| `kairos-web/` | Vue 管理端，页面、请求和类型放在 `src/modules/` |
+| `deploy/mysql/` | 新库初始化与旧库增量迁移 |
+| `labs/` | 独立练习工程，个人草稿仅存本地 |
+| [docs/](docs/README.md) | 系统设计、开发计划、API、操作指南与决策记录 |
 
 ## 本地启动
 
-### 1. 环境要求
+使用 JDK 21、Maven 3.9+、Node.js 22.18+ 或 24.12+、MySQL 8 和 Redis 7。按[开发指南](docs/guides/development.md)准备开发环境与根目录 `.env`，使用独立终端从项目根目录运行以下命令。
 
-- JDK 17+（本地使用 21，编译目标 17）
-- Maven 3.9+
-- Node.js 22.18+ 或 24.12+
-- MySQL 8
-- Redis 7
-- Docker（用于启动 RabbitMQ）
-
-### 2. 初始化数据库
-
-创建 `kairos_db`，然后执行 `mysql/init/01-schema.sql`：
-
-```sql
-CREATE DATABASE IF NOT EXISTS kairos_db
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_general_ci;
-```
-
-脚本会创建五张表、索引、种子管理员和一条示例商品。
-
-### 3. 配置环境变量
-
-复制 `.env.example` 为 `.env`，按本机情况填写：
-
-```properties
-MYSQL_USERNAME=root
-MYSQL_PASSWORD=你的 MySQL 密码
-MYSQL_DATABASE=kairos_db
-
-REDIS_PASSWORD=
-RABBITMQ_USERNAME=kairos
-RABBITMQ_PASSWORD=你的 RabbitMQ 密码
-
-JWT_SECRET=至少 32 位的随机字符串
-```
-
-`.env` 已被 `.gitignore` 忽略，不会进入仓库。
-
-### 4. 启动 RabbitMQ
-
-```powershell
-docker compose up -d
-```
-
-管理台：`http://localhost:15672`，账号密码来自 `.env`。
-
-### 5. 启动后端
+**首次建库请先核对实例。** `deploy/mysql/init/01-schema.sql` 固定选择 `kairos_db` 并重建五张表。已有数据的实例请先读[迁移说明](docs/guides/deployment.md)。
 
 ```powershell
 cd kairos-server
 mvn spring-boot:run
 ```
 
-- 健康检查：`http://localhost:8080/api/health`
-- Swagger UI：`http://localhost:8080/swagger-ui.html`
-
-### 6. 启动前端
-
 ```powershell
 cd kairos-web
-npm install
+npm ci
 npm run dev
 ```
 
-当前只有登录与商品管理页面；Vite 已把 `/api` 代理到 `http://localhost:8080`。
-
-### 开发默认管理员
-
-- 用户名：`admin`
-- 密码：`123456`（仅本地开发使用，部署前必须修改）
-
-生产环境请用 BCrypt 重新生成密码哈希，替换 `mysql/init/01-schema.sql` 中的值。
+访问 `http://localhost:8080/api/health` 检查应用是否启动。后端的 `mvn test` 执行单元测试，`mvn verify` 还会运行依赖隔离服务的集成测试。详见[测试指南](docs/guides/testing.md)。
 
 ## 接口进度
+
+本次目录调整保留已有接口的路径、请求和响应格式。参数说明见[接口文档](docs/api/README.md)。
 
 | 方法 | 路径 | 状态 |
 |------|------|------|
@@ -157,7 +92,8 @@ npm run dev
 | POST | `/api/auth/logout` | 已完成 |
 | GET | `/api/health` | 已完成 |
 | GET | `/api/auth/me` | 已完成 |
-| GET/POST/PUT/DELETE | `/api/admin/products` | 基础功能已完成，新增和编辑目前必填 `availableStock`，编辑库存保护待完善 |
+| GET/POST | `/api/admin/products` | 商品列表与创建已接入，新增必填 `availableStock` |
+| PUT/DELETE | `/api/admin/products/{id}` | 编辑与删除已接入，编辑必填 `availableStock`，库存保护待完善 |
 | GET | `/api/admin/activities` | 已完成 |
 | POST | `/api/admin/activities` | 已完成 |
 | PUT | `/api/admin/activities/{id}` | 已完成（仅草稿） |
@@ -170,13 +106,13 @@ npm run dev
 
 ## 设计文档
 
-- [系统设计](requirements/specs/2026-12-02-kairos-design.md)
-- [开发计划总览](requirements/plans/2026-12-02-kairos-plan-overview.md)
-- [开发需求目录说明](requirements/README.md)
-- [AI 协作规则](CLAUDE.md)
+- [系统设计](docs/design/2026-12-02-kairos-design.md)
+- [开发计划总览](docs/plans/2026-12-02-kairos-plan-overview.md)
+- [文档导航](docs/README.md)
+- [AI 协作规则](AGENTS.md)
 
 ## 说明
 
 - 项目用于学习高并发与分布式基础，同时作为求职作品展示。
 - 所有真实密码和密钥只放在本地 `.env` 或服务器环境变量中，仓库只保留 `.env.example`。
-- 支付为模拟实现；秒杀与支付部分未完成前，README 中的"核心设计"是目标而不是现状。
+- 计划使用模拟支付。秒杀与支付部分未完成前，README 中的"核心设计"是目标而不是现状。

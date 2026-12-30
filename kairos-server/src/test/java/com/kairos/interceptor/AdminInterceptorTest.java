@@ -12,10 +12,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import com.kairos.common.GlobalExceptionHandler;
-import com.kairos.context.UserContext;
-import com.kairos.controller.AdminProductController;
-import com.kairos.service.ProductService;
+import com.kairos.common.context.UserContext;
+import com.kairos.common.exception.GlobalExceptionHandler;
+import com.kairos.module.product.controller.AdminProductController;
+import com.kairos.module.product.service.ProductService;
 
 /**
  * <p>

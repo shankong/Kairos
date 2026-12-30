@@ -36,3 +36,8 @@ Thumbs.db
 # Postman local workspace
 .postman/
 postman/
+
+# Local tools and personal experiments
+/.codex/
+/.openidea/
+/labs/playground/

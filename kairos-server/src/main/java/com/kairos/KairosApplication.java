@@ -1,5 +1,6 @@
 package com.kairos;
 
+import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,7 +15,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * @since 2026-12-03
  */
 @SpringBootApplication
-@MapperScan("com.kairos.mapper")
+@MapperScan(basePackages = "com.kairos.module", annotationClass = Mapper.class)
 public class KairosApplication {
 
     public static void main(String[] args) {

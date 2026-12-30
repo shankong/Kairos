@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Login from '@/views/admin/login.vue'
+import Login from '@/modules/auth/views/Login.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
-import ProductList from '@/views/admin/ProductList.vue'
-import Placeholder from '@/views/admin/Placeholder.vue'
+import ProductList from '@/modules/product/views/ProductList.vue'
+import Placeholder from '@/components/Placeholder.vue'
 import { useUserStore } from '@/stores/user'
 
 const router = createRouter({
@@ -25,7 +25,7 @@ const router = createRouter({
           meta: { requiresAuth: true, title: '商品管理' },
         },
         {
-          // 活动管理接口尚未实现，先用占位页
+          // 活动管理页面尚未接入，先用占位页
           path: 'activities',
           name: 'admin-activities',
           component: Placeholder,
